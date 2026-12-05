@@ -55,8 +55,9 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 | Exercise usage (read-only, production) | DONE — 1 completed session, 1 template, 8 exercises so far: too little for a top-20 by frequency. Ranking kept out of the public repo |
 | Media wave 1 (the owner's 8 exercises) | REVIEWED by hand — 7 with licensed start/end drawings, wrist curl none; mapping kept locally (`.vercel/caldef-ops/media-wave1.json`, git-ignored) until wave 2 makes it a neutral catalogue file. wger clips: candidates, not yet watched |
 | Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (`a1b5db6`) — awaiting the owner's review on the preview |
-| Phase 2 — shell, navigation, capsule | NEXT — status bar decided: L1 |
-| Phases 3–8 | TODO |
+| Phase 2 — shell, navigation, capsule, Today | DONE on `caldef-2` 2026-12-05 — awaiting the owner's review on the preview. L1 top bar (light/near-black, `default` status bar, per-theme `themeColor` + sync to the app's chosen theme), "More" grid sheet (6 tiles), solid tab bar (purple + heavier stroke + top mark, 12 px labels, hidden while a field has the keyboard), session capsule as the tab bar's first row (training / resting countdown / "N sets waiting to sync" amber; desktop docked bottom right), `Slab` as an inset Midnight card, Today per V3 (balance card, workout card, meals as full rows with "Add", three thumb tiles incl. weigh-in sheet). Seen in a browser on development at 360/390/1280, light and dark, with a real session (training and resting states) and a simulated unsent queue (waiting state). Tests 1111, typecheck, lint, build pass. Not seen on an iPhone |
+| Phase 3 — live session, training home, library (no media) | NEXT |
+| Phases 4–8 | TODO |
 | Media UI | GATED — phases 12–13 stable first |
 
 ## PREVIOUS WORK — daily-use overhaul (brief of 2026-11-17)

@@ -42,7 +42,9 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "CalDef",
-    statusBarStyle: "black-translucent",
+    // L1 "open porcelain" (DESIGN_DIRECTION §6, decided 2026-12-05): iOS
+    // draws a dark clock on the light top bar and a light one in dark mode.
+    statusBarStyle: "default",
   },
   icons: {
     icon: [{ url: "/icon.png", sizes: "64x64", type: "image/png" }],
@@ -69,15 +71,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  // The browser chrome around the page follows the Midnight band. Whether the
-  // installed app can use a light top instead is what the status-bar lab
-  // decides (public/lab/statusbar); until then the band stays dark.
+  // The colour of the top bar in each theme (`AppTopBar`): white in light
+  // mode, the page's near-black in dark. iOS paints the status bar with it.
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#1F1530" },
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
     { media: "(prefers-color-scheme: dark)", color: "#0C0A12" },
   ],
-  // Extends the app under the notch and the home indicator, which is what
-  // `black-translucent` above assumes.
+  // Lets the page reach under the home indicator; `pb-safe` keeps the tab
+  // bar's labels above it.
   viewportFit: "cover",
   width: "device-width",
   initialScale: 1,

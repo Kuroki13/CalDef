@@ -402,7 +402,9 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     primary action of a screen, the active state, focus — carrying white
     (light) or ink (dark) text; `--slab` is the **Midnight band**, and inside
     it (`.on-slab`) the action colour resolves to `--lume`, the lavender that
-    marks what is measured, because purple on Midnight would not read.
+    marks what is measured, because purple on Midnight would not read;
+    `--warning` likewise becomes the dark theme's amber there, since light
+    mode's `#965800` does not read on Midnight.
     `--primary` (the default button) is deep Midnight / aubergine, quiet on
     purpose so purple keeps its meaning. Champagne (`--gold`) marks personal
     records only. Every text pair is ≥ 4.5:1 in both themes (measured).
@@ -410,7 +412,9 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     numerals, verified equal-width; `.display` semibold, sentence case);
     labels (`.eyebrow`) are 12 px minimum. `Slab`, `SlabBar`, `SectionTitle`,
     `Stat` and `EmptyState` in `components/page-header.tsx` remain the shared
-    pieces until the shell and screens are recomposed (phases 2–7).
+    pieces until the screens are recomposed (phases 3–7); since phase 2
+    `Slab` is an inset Midnight card on every width, no longer an
+    extension of the top bar.
 
 24. **What the device keeps is scoped to the account.** A live session's
     unsent saves and rest timer are stored under
@@ -468,6 +472,18 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     pages; it omits instructions, because the whole list goes to the
     browser for offline search. Lists render forty rows and more on
     request.
+
+30. **The shell's top is light and its capsule only reads** (CalDef 2.0
+    phase 2, `components/app-nav.tsx`). The phone's top bar is "L1 open
+    porcelain": `statusBarStyle: "default"`, and `themeColor` is the top
+    bar's own colour per theme (`#FFFFFF` / `#0C0A12`) — in the root
+    layout by media query, and re-set to the app's chosen theme by
+    `ThemeColorSync` in `components/theme.tsx`. Change one, change the
+    other. The session capsule is a row of the tab bar (never a layer over
+    content) and reads, never writes, the session screen's device keys of
+    invariant 24; where the workout is comes from `lib/training/capsule.ts`
+    with the same rule as the session screen (first exercise with an open
+    set). A set kept on the phone is shown as waiting, never as saved.
 
 ## 6. Adaptive TDEE model
 

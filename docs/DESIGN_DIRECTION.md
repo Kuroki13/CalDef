@@ -7,7 +7,8 @@ requirements stay in `PRODUCT_SPEC.md` (§16.1 records the decision);
 Status: **V3 approved by the account owner (2026-11-19) as the design
 foundation; implementation is incremental, on branch `caldef-2` with preview
 deployments, each phase reviewed before the next.** Phase 1 (tokens, palette,
-type) is done there. The V3 prototype is kept in the repository as
+type) and phase 2 (L1 top bar, tab bar with the capsule, More grid, Today)
+are done there. The V3 prototype is kept in the repository as
 `docs/design/2026-11-17-caldef2/v3-prototype.html` (open it in a browser; it
 reads and writes nothing).
 

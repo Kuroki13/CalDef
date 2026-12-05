@@ -43,7 +43,7 @@ export function budgetState(consumed: number, target: number): BudgetState {
 }
 
 /** The kcal bar, which says "over" by colour and by shape. */
-function CalorieBar({ consumed, target, className }: MacroFigures & { className?: string }) {
+export function CalorieBar({ consumed, target, className }: MacroFigures & { className?: string }) {
   const state = budgetState(consumed, target);
   if (state !== "over") {
     return (
@@ -275,3 +275,87 @@ export function CompactBudget({
     </div>
   );
 }
+
+/**
+ * Today's balance card (CalDef 2.0 V3): what has been eaten, large, and
+ * what is left — or how far over — beside it, then the bar with the target
+ * marked on it. The three budget states keep their own words, the over
+ * state its warning colour and notch.
+ */
+export function TodayEnergy({
+  consumed,
+  target,
+  mealsLogged,
+  mealCount,
+}: MacroFigures & { mealsLogged: number; mealCount: number }) {
+  const left = Math.round(target - consumed);
+  const state = budgetState(consumed, target);
+
+  return (
+    <div>
+      <div className="flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <p className="eyebrow">Energy today</p>
+          <p className="mt-1.5 flex items-baseline gap-2">
+            <span className="figure text-[3.5rem] font-extralight tracking-[-0.045em]">
+              {Math.round(consumed)}
+            </span>
+            <span className="text-slab-muted text-sm">kcal eaten</span>
+          </p>
+        </div>
+        <div className="shrink-0 pb-0.5 text-right">
+          <p
+            className={
+              state === "over"
+                ? "figure text-warning text-2xl"
+                : "figure text-2xl"
+            }
+          >
+            {Math.abs(left)}
+          </p>
+          <p className="eyebrow mt-1">
+            {state === "over" ? "kcal over" : state === "reached" ? "Target reached" : "kcal left"}
+          </p>
+        </div>
+      </div>
+      <div className="relative mt-4">
+        <CalorieBar consumed={consumed} target={target} className="h-1.5" />
+        {/* Where the target is, while the bar has not passed it. Over, the
+            notch inside the bar marks it instead. */}
+        {state === "over" ? null : (
+          <span aria-hidden className="bg-slab-foreground absolute -top-1 right-0 -bottom-1 w-0.5 rounded-full" />
+        )}
+      </div>
+      <p className="text-slab-muted mt-2 flex justify-between gap-3 text-[0.8125rem] tabular-nums">
+        <span>
+          {mealsLogged} of {mealCount} meals logged
+        </span>
+        <span>Target {Math.round(target)} kcal</span>
+      </p>
+    </div>
+  );
+}
+
+/** Protein on the balance card: counted up to its floor, said when met. */
+export function TodayProtein({ consumed, target }: MacroFigures) {
+  const short = Math.round(target - consumed);
+  return (
+    <div className="min-w-0">
+      <p className="eyebrow">Protein</p>
+      <p className="mt-1 whitespace-nowrap">
+        <span className="figure text-[1.375rem]">{Math.round(consumed)}</span>
+        <span className="text-slab-muted text-[0.8125rem]"> of {Math.round(target)} g</span>
+      </p>
+      <SlabBar
+        value={pct(consumed, target)}
+        tone="volt"
+        className="mt-2 h-1.5"
+        label="Protein eaten against the target"
+      />
+      <p className="text-slab-muted mt-1.5 text-[0.8125rem] tabular-nums">
+        {short <= 0 ? "Target met" : `${short} g to go`}
+      </p>
+    </div>
+  );
+}
+

@@ -33,11 +33,12 @@ export function PageHeader({
 }
 
 /**
- * The slab: the ink block at the top of a screen that carries its numbers.
+ * The slab: the Midnight card that carries a screen's numbers.
  *
- * On a phone it runs edge to edge and continues the top bar, with rounded
- * lower corners; on desktop it is a rounded block in the page. Everything
- * inside reads against ink (`on-slab`). One per screen.
+ * Since CalDef 2.0's "L1 open porcelain" top (DESIGN_DIRECTION §6) it is a
+ * card in the page on every width — it no longer continues an ink top bar,
+ * which is now light. Everything inside reads against Midnight (`on-slab`).
+ * One per screen: in light mode it is the screen's one dark object.
  */
 export function Slab({
   children,
@@ -56,10 +57,10 @@ export function Slab({
   return (
     <section
       className={cn(
-        "on-slab aurora -mx-4 lg:mx-0 lg:mt-10",
+        "on-slab aurora mt-4 shadow-[0_18px_36px_-22px_rgb(31_21_48/0.6)] lg:mt-10 dark:shadow-none dark:ring-1 dark:ring-white/[0.06]",
         size === "hero"
-          ? "rounded-b-[1.75rem] px-5 pt-3 pb-6 lg:rounded-[1.75rem] lg:p-8"
-          : "rounded-b-3xl px-4 pt-1 pb-4 lg:rounded-3xl lg:p-6",
+          ? "rounded-3xl px-5 pt-4 pb-5 lg:rounded-[1.75rem] lg:p-8"
+          : "rounded-3xl px-4 pt-3 pb-4 lg:p-6",
         className,
       )}
     >

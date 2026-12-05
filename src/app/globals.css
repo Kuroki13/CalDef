@@ -247,6 +247,9 @@
     --volt: var(--lume);
     --volt-foreground: #140F1F;
     --focus: var(--lume);
+    /* Light mode's warning (#965800) is too dark to read on Midnight; the
+       dark theme's amber is the one that does, in both themes. */
+    --warning: #F2B65C;
   }
   .on-slab .eyebrow {
     color: var(--slab-muted);
@@ -287,6 +290,12 @@
 [data-new] {
   animation: arrive 2.4s ease-out 1;
   box-shadow: inset 3px 0 0 var(--volt);
+}
+
+/* The capsule's live dot: a slow breath, never a blink. Off with reduced motion. */
+@keyframes capsule-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,6 +2,8 @@ import {
   Activity,
   ChefHat,
   Dumbbell,
+  History,
+  ListTree,
   MessageCircle,
   Settings,
   Sun,
@@ -50,6 +52,20 @@ export const SECONDARY_NAV: NavItem[] = [
 ];
 
 export const NAV_ITEMS: NavItem[] = [...PRIMARY_NAV, ...SECONDARY_NAV];
+
+/**
+ * The phone's "More" grid (CalDef 2.0): the secondary destinations, plus the
+ * two Training pages that are otherwise a tap deeper. It opens over the tab
+ * you are on; every page it reaches has its own way back.
+ */
+export const MORE_GRID: NavItem[] = [
+  SECONDARY_NAV[0],
+  { href: "/training/exercises", label: "Exercises", icon: ListTree },
+  { href: "/training/history", label: "History", icon: History },
+  SECONDARY_NAV[1],
+  SECONDARY_NAV[2],
+  SECONDARY_NAV[3],
+];
 
 export function isActivePath(pathname: string, href: string): boolean {
   return pathname === href || pathname.startsWith(`${href}/`);

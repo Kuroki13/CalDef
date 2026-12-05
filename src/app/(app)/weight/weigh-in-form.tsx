@@ -34,6 +34,8 @@ export function WeighInButton({
   defaultWeight,
   recordedToday,
   className,
+  variant = "volt",
+  children,
 }: {
   today: string;
   unitLabel: string;
@@ -41,6 +43,9 @@ export function WeighInButton({
   /** Today already has a reading: the button says so. */
   recordedToday: boolean;
   className?: string;
+  variant?: React.ComponentProps<typeof Button>["variant"];
+  /** Replaces the button's own icon and words, e.g. for Today's tile. */
+  children?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [n, setN] = useState(0);
@@ -48,7 +53,7 @@ export function WeighInButton({
     <>
       <Button
         type="button"
-        variant="volt"
+        variant={variant}
         size="lg"
         className={cn("rounded-full px-5", className)}
         onClick={() => {
@@ -56,7 +61,11 @@ export function WeighInButton({
           setOpen(true);
         }}
       >
-        <Scale aria-hidden /> {recordedToday ? "Correct today\u2019s weigh-in" : "Record a weigh-in"}
+        {children ?? (
+          <>
+            <Scale aria-hidden /> {recordedToday ? "Correct today\u2019s weigh-in" : "Record a weigh-in"}
+          </>
+        )}
       </Button>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent

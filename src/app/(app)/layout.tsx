@@ -4,12 +4,13 @@ import {
   AppSidebar,
   AppTabBar,
   AppTopBar,
-  SessionBar,
+  DesktopCapsule,
 } from "@/components/app-nav";
 import { ensureAccountExists } from "@/lib/account-status";
 import { getAccountSetup } from "@/lib/profile";
 import { getUserId } from "@/lib/supabase/server";
-import { getActiveSessionSummary } from "@/lib/training/store";
+import { toCapsuleSession } from "@/lib/training/capsule";
+import { getActiveSessionSummary, getSession } from "@/lib/training/store";
 
 export default async function AppLayout({
   children,
@@ -28,9 +29,15 @@ export default async function AppLayout({
   ensureAccountExists({ userId, profile: setup.profile });
   if (!setup.isComplete) redirect("/onboarding");
 
-  // Shown on every screen while a session runs. A failure to read it must
-  // not take the whole app down with it: no bar is the safe fallback.
-  const session = await getActiveSessionSummary().catch(() => null);
+  // The session capsule, on every screen but the session itself while a
+  // workout runs. A failure to read it must not take the whole app down
+  // with it: no capsule is the safe fallback.
+  const session = await getActiveSessionSummary()
+    .then(async (summary) => {
+      const full = summary ? await getSession(summary.id) : null;
+      return full ? toCapsuleSession(full) : null;
+    })
+    .catch(() => null);
 
   return (
     <div className="flex min-h-dvh">
@@ -39,8 +46,8 @@ export default async function AppLayout({
         <AppTopBar />
         <main
           className={
-            // Room for the tab bar, and for the session bar above it when
-            // there is one, so neither ever covers the last row.
+            // Room for the tab bar, and for the capsule row in it when there
+            // is one, so neither ever covers the last row.
             session
               ? "flex-1 pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-28"
               : "flex-1 pb-[calc(5rem+env(safe-area-inset-bottom))] lg:pb-10"
@@ -51,8 +58,8 @@ export default async function AppLayout({
           </div>
         </main>
       </div>
-      <SessionBar session={session} />
-      <AppTabBar />
+      <DesktopCapsule session={session} userId={userId} />
+      <AppTabBar session={session} userId={userId} />
     </div>
   );
 }
