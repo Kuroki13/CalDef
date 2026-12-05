@@ -51,11 +51,11 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 |---|---|
 | Ligature folding in food search | DONE — `6077d21` on main, migration 26 on dev + prod |
 | Every food-add path written once, whole | DONE — `fabb256` on main |
-| Status-bar lab (`/lab/statusbar/`, 4 variants) | LIVE on production since `46e6073` — **waiting for the owner's iPhone results**. Remove afterwards: `public/lab/`, the `/lab` entry in `src/lib/supabase/proxy.ts` PUBLIC_PREFIXES, and the `/lab` X-Robots-Tag rule in `next.config.ts` (all marked TEMPORARY) |
+| Status-bar lab (`/lab/statusbar/`, 4 variants) | DONE 2026-12-05 — owner tested on iPhone: the variants differ little, the top shows iOS's blur, nothing unreadable; owner delegated the choice → **L1 "Open porcelain"** (`default` status bar, `theme-color` per scheme). Lab removed (pages, `/lab` public prefix, X-Robots rule) |
 | Exercise usage (read-only, production) | DONE — 1 completed session, 1 template, 8 exercises so far: too little for a top-20 by frequency. Ranking kept out of the public repo |
 | Media wave 1 (the owner's 8 exercises) | REVIEWED by hand — 7 with licensed start/end drawings, wrist curl none; mapping kept locally (`.vercel/caldef-ops/media-wave1.json`, git-ignored) until wave 2 makes it a neutral catalogue file. wger clips: candidates, not yet watched |
 | Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (this commit) — awaiting the owner's review on the preview |
-| Phase 2 — shell, navigation, capsule | NEXT — depends on the status-bar result (L1 or L2 top) |
+| Phase 2 — shell, navigation, capsule | NEXT — status bar decided: L1 |
 | Phases 3–8 | TODO |
 | Media UI | GATED — phases 12–13 stable first |
 
