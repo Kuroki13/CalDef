@@ -5,7 +5,8 @@
  * session in progress, or to one of the workouts.
  */
 
-import { Check, Plus } from "lucide-react";
+import { ArrowRight, Check, Plus } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -22,7 +23,8 @@ export function ExerciseActions({
   templates,
 }: {
   exerciseId: number;
-  activeSession: { id: number; name: string } | null;
+  /** The workout in progress, and whether this exercise is already in it. */
+  activeSession: { id: number; name: string; includes: boolean } | null;
   templates: { id: number; name: string }[];
 }) {
   const router = useRouter();
@@ -48,7 +50,15 @@ export function ExerciseActions({
 
   return (
     <div className="space-y-3">
-      {activeSession ? (
+      {activeSession?.includes ? (
+        <Link
+          href="/training/session"
+          className="bg-secondary flex min-h-12 items-center justify-center gap-2 rounded-2xl px-4 text-base font-semibold"
+        >
+          <span className="truncate">Already in this workout · open it</span>
+          <ArrowRight className="size-4 shrink-0" aria-hidden />
+        </Link>
+      ) : activeSession ? (
         <PendingButton
           type="button"
           variant="volt"
@@ -57,12 +67,12 @@ export function ExerciseActions({
           pending={pending === "session"}
           pendingLabel="Adding…"
           onClick={() =>
-            void run("session", `Added to ${activeSession.name}.`, () =>
+            void run("session", `Added to the end of ${activeSession.name}. The saved workout is unchanged.`, () =>
               addSessionExercisesAction({ sessionId: activeSession.id, exerciseIds: [exerciseId] }),
             )
           }
         >
-          <Plus aria-hidden /> Add to “{activeSession.name}”
+          <Plus aria-hidden /> Add to this workout
         </PendingButton>
       ) : null}
 

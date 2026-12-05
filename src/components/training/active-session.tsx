@@ -3,14 +3,23 @@
 /**
  * The session in progress — the screen used at the gym, one-handed.
  *
+ * CalDef 2.0 (DESIGN_DIRECTION §0): full screen, no tab bar, one exercise
+ * at a time, and ONE primary action at the bottom whose words say what it
+ * does — "Complete set 2 · 80 kg × 6", or "Skip rest" while resting. The
+ * screen moves through explicit states (`lib/training/session-flow.ts`):
+ * set ready → saving → resting → next set ready, or refused. A set can
+ * never be completed during a rest: there is no Complete button then.
+ *
  * What it promises, and how:
  *
  * - Nothing typed is lost. Every change to a set goes into a save queue
  *   (`lib/training/save-queue.ts`) that sends it, keeps it if the network
  *   fails, and mirrors what is waiting to this device's storage — so a
  *   refresh, or the tab being closed while offline, sends it next time.
- * - The save state shown is the real one: "Saved" only when the server has
- *   every change, "Not saved" with a retry while anything is still waiting.
+ * - Each set says its real state, in a word and a shape: Saved only when
+ *   the server has it, Waiting to sync while it is only on this phone, Not
+ *   saved when the server refused it — and then nothing moves on until it
+ *   is edited and retried, or undone.
  * - The session is only called finished once the database has confirmed
  *   it, and that is only asked after every pending save has landed.
  * - Times are clock subtraction (`lib/training/timer.ts`), right again the
@@ -22,10 +31,12 @@
 
 import {
   Check,
-  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CircleAlert,
   CloudOff,
   EllipsisVertical,
+  Flag,
   Info,
   Minus,
   NotebookPen,
@@ -49,15 +60,27 @@ import {
   updateSessionExerciseAction,
   updateSessionNotesAction,
 } from "@/app/(app)/training/actions";
-import { Slab, SlabBar } from "@/components/page-header";
 import { PendingButton, Spinner } from "@/components/pending-button";
 import { AlternativesSheet } from "@/components/training/alternatives-sheet";
 import { ExercisePickerSheet } from "@/components/training/exercise-picker";
-import { REST_DONE_LINGER_MS, RestTimerBar } from "@/components/training/rest-timer";
+import {
+  ProgressSegments,
+  RestRing,
+  SessionDock,
+  SetDisc,
+  SetRows,
+  SetStateWord,
+  Stepper,
+  SyncPill,
+  type SetRow,
+} from "@/components/training/session-parts";
 import {
   fromDraft,
+  stepField,
+  stepSize,
   toDraft,
   valuesToText,
+  type DraftField,
   type SetDraft,
 } from "@/components/training/set-draft";
 import { useIsClient, useNow } from "@/components/training/use-now";
@@ -75,12 +98,14 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   describeRepTarget,
+  describeSet,
   distanceUnit,
   formatClock,
   formatWeight,
@@ -97,6 +122,13 @@ import {
   type QueueState,
   type QueueStorage,
 } from "@/lib/training/save-queue";
+import {
+  sessionPhase,
+  setIdOf,
+  setKey,
+  setState,
+  type SetState,
+} from "@/lib/training/session-flow";
 import {
   adjustRest,
   elapsedSeconds,
@@ -128,6 +160,8 @@ type DraftExercise = Omit<SessionExercise, "sets"> & { sets: SetDraft[] };
  */
 const STORAGE_ROOT = "caldef.";
 const REST_OPTIONS = [0, 30, 45, 60, 90, 120, 150, 180, 240, 300];
+/** How long "Rest over" stays said after the timer ran out. */
+const REST_OVER_NOTE_MS = 6000;
 
 function browserStorage(key: string): QueueStorage | null {
   try {
@@ -201,7 +235,7 @@ export function ActiveSession(props: Props) {
 
 function ActiveSessionLive({ session, previous: initialPrevious, exercises: catalogue, units, resumed, userId }: Props) {
   // Grows as exercises are added or swapped in: each arrives with last
-  // time's sets, so its "Previous" column is filled without a reload.
+  // time's sets, so "Reuse" works without a reload.
   const [previous, setPrevious] = useState(initialPrevious);
   const router = useRouter();
   const now = useNow(500);
@@ -210,14 +244,22 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
   const restKey = `${storagePrefix}rest`;
 
   const [saveState, setSaveState] = useState<QueueState>({
-    status: "saved", pending: 0, error: null,
+    status: "saved", pending: 0, error: null, waiting: [], refused: null,
   });
+  // The set completed last, while its first send is out: the screen shows
+  // "Saving set N…" and locks Complete until the queue has an answer.
+  const [justCompleted, setJustCompleted] = useState<string | null>(null);
   const [queue] = useState(
     () =>
       new SaveQueue<SetInput>(
         async (_key, value) => saveSetAction(value),
         browserStorage(queueKey),
-        setSaveState,
+        (state) => {
+          setSaveState(state);
+          setJustCompleted((key) =>
+            key !== null && state.status === "saving" && state.waiting.includes(key) ? key : null,
+          );
+        },
       ),
   );
 
@@ -261,14 +303,18 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [confirmFinish, setConfirmFinish] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [openNotes, setOpenNotes] = useState<number[]>([]);
   const [finishing, setFinishing] = useState(false);
   const buzzedFor = useRef<number | null>(null);
-  // Exercises opened by hand; the one in progress is always open.
-  const [opened, setOpened] = useState<number[]>([]);
-  // While a field has the keyboard, the docked bar steps aside so the field
-  // and the keyboard have the screen.
+  // The exercise on screen when it is not the one in progress (chosen from
+  // the list), and a set opened by hand — a saved one to correct, or a
+  // planned one to do out of order. Null follows the workout.
+  const [focusId, setFocusId] = useState<number | null>(null);
+  const [selectedSetId, setSelectedSetId] = useState<number | null>(null);
+  // While a field has the keyboard, the dock steps aside so the field and
+  // the keyboard have the screen.
   const [typing, setTyping] = useState(false);
 
   useEffect(() => {
@@ -280,7 +326,7 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
   }, [queue, storagePrefix]);
 
   // A short buzz when the rest ends — only while the app is open, which is
-  // the only time a web page is allowed to.
+  // the only time a web page is allowed to. (iOS does not vibrate at all.)
   useEffect(() => {
     if (!rest || isPaused(rest) || now < rest.endsAt || buzzedFor.current === rest.endsAt) return;
     buzzedFor.current = rest.endsAt;
@@ -297,7 +343,10 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
     }
   }
 
-  /** What a blank set would most plausibly be: last time's, or the set above. */
+  /**
+   * What a blank set would most plausibly be: last time's, else the set
+   * above, else the plan (target weight, the bottom of the rep range).
+   */
   function suggestion(exercise: DraftExercise, index: number): SetValues | null {
     const last = previous[exercise.exerciseId];
     if (last && last.sets.length > 0) {
@@ -307,7 +356,13 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
       const above = fromDraft(exercise.sets[i], exercise.measure, units);
       if (above && isCompletable(exercise.measure, above)) return above;
     }
-    return null;
+    const plan: SetValues = {
+      weightKg: exercise.measure === "weight_reps" ? exercise.targetWeightKg : null,
+      reps: exercise.measure === "weight_reps" || exercise.measure === "reps" ? (exercise.repMin ?? exercise.repMax) : null,
+      durationS: null,
+      distanceM: null,
+    };
+    return isCompletable(exercise.measure, plan) ? plan : null;
   }
 
   function applySet(exerciseId: number, draft: SetDraft, measure: Measure) {
@@ -322,15 +377,26 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
     // A field that does not parse is shown as invalid and not sent; the
     // last good value stays on the server until it is fixed.
     if (!values) return;
-    queue.push(`set:${draft.id}`, { setId: draft.id, ...values, completedAt: draft.completedAt });
+    queue.push(setKey(draft.id), { setId: draft.id, ...values, completedAt: draft.completedAt });
+  }
+
+  /** Changes this screen only — for a save the server refused. */
+  function replaceLocally(exerciseId: number, draft: SetDraft) {
+    setItems((current) =>
+      current.map((exercise) =>
+        exercise.id === exerciseId
+          ? { ...exercise, sets: exercise.sets.map((s) => (s.id === draft.id ? draft : s)) }
+          : exercise,
+      ),
+    );
   }
 
   /**
-   * What ticking this set would record: the figures typed, and for any left
-   * empty, the suggestion ("same as suggested" — one tap, no typing). The
-   * docked bar shows exactly this, so what it announces is what is saved.
+   * What completing this set would record: the figures typed, and for any
+   * left empty, the suggestion ("same as suggested" — one tap, no typing).
+   * The Complete button shows exactly this, so what it says is what is saved.
    */
-  function whatTickRecords(
+  function whatCompleteRecords(
     exercise: DraftExercise,
     index: number,
   ): { filled: SetDraft; values: SetValues | null; invalid: boolean; suggested: boolean } {
@@ -359,27 +425,39 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
     };
   }
 
-  function toggleSet(exercise: DraftExercise, index: number) {
+  function completeSet(exercise: DraftExercise, index: number) {
     setError(null);
     const draft = exercise.sets[index];
-    if (draft.completedAt) {
-      applySet(exercise.id, { ...draft, completedAt: null }, exercise.measure);
-      return;
-    }
+    if (draft.completedAt) return;
 
-    const { filled, values, invalid } = whatTickRecords(exercise, index);
+    const { filled, values, invalid } = whatCompleteRecords(exercise, index);
     if (invalid) {
       setError(`${exercise.name}, set ${index + 1}: check the figures first.`);
       return;
     }
     if (!values) {
-      setError(`${exercise.name}, set ${index + 1}: enter what you did, then tick it.`);
+      setError(`${exercise.name}, set ${index + 1}: enter what you did first.`);
       return;
     }
 
     const at = Date.now();
+    // Named before the push: the queue reports synchronously, and the
+    // report has to find this set already marked as the one being sent.
+    setJustCompleted(setKey(draft.id));
     applySet(exercise.id, { ...filled, completedAt: new Date(at).toISOString() }, exercise.measure);
-    setRest(startRest(exercise.restSeconds, at, exercise.id));
+    setSelectedSetId(null);
+    const openElsewhere = items.some((e) => e.sets.some((s) => !s.completedAt && s.id !== draft.id));
+    const openHere = exercise.sets.some((s) => !s.completedAt && s.id !== draft.id);
+    if (!openHere) setFocusId(null);
+    // No rest after the last set: there is nothing to rest for.
+    setRest(openElsewhere ? startRest(exercise.restSeconds, at, exercise.id) : null);
+  }
+
+  function uncompleteSet(exercise: DraftExercise, setId: number) {
+    const draft = exercise.sets.find((s) => s.id === setId);
+    if (!draft?.completedAt) return;
+    applySet(exercise.id, { ...draft, completedAt: null }, exercise.measure);
+    setSelectedSetId(setId);
   }
 
   async function run<T>(key: string, work: () => Promise<T>): Promise<T | null> {
@@ -417,12 +495,14 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
           : e,
       ),
     );
+    setFocusId(exercise.id);
+    setSelectedSetId(null);
   }
 
   async function removeLastSet(exercise: DraftExercise) {
     const last = exercise.sets.at(-1);
     if (!last) return;
-    queue.discard([`set:${last.id}`]);
+    queue.discard([setKey(last.id)]);
     const result = await run(`remove-set:${exercise.id}`, () => removeSetAction(last.id));
     if (!result) return;
     if (!result.ok) return setError(result.error);
@@ -431,14 +511,17 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
         e.id === exercise.id ? { ...e, sets: e.sets.filter((s) => s.id !== last.id) } : e,
       ),
     );
+    if (selectedSetId === last.id) setSelectedSetId(null);
   }
 
   async function removeExercise(exercise: DraftExercise) {
-    queue.discard(exercise.sets.map((s) => `set:${s.id}`));
+    queue.discard(exercise.sets.map((s) => setKey(s.id)));
     const result = await run(`remove:${exercise.id}`, () => removeSessionExerciseAction(exercise.id));
     if (!result) return;
     if (!result.ok) return setError(result.error);
     setItems((current) => current.filter((e) => e.id !== exercise.id));
+    if (focusId === exercise.id) setFocusId(null);
+    setSelectedSetId(null);
   }
 
   async function picked(chosen: Exercise[], given?: { replaceId: number | null }) {
@@ -454,7 +537,7 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
         setPicker(null);
         return setError(result.error);
       }
-      queue.discard(result.exercise.sets.map((s) => `set:${s.id}`));
+      queue.discard(result.exercise.sets.map((s) => setKey(s.id)));
       setPrevious((current) => ({ ...current, ...result.previous }));
       setItems((current) =>
         current.map((e) =>
@@ -463,6 +546,7 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
             : e,
         ),
       );
+      setSelectedSetId(null);
     } else {
       const result = await run("picker", () =>
         addSessionExercisesAction({ sessionId: session.id, exerciseIds: chosen.map((e) => e.id) }),
@@ -524,6 +608,7 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
       setError("No connection. The session is not finished yet — your sets are kept, try again.");
     } finally {
       setFinishing(false);
+      setConfirmFinish(false);
     }
   }
 
@@ -531,379 +616,635 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
     const result = await run("discard", () => discardWorkoutAction(session.id));
     if (!result) return;
     if (!result.ok) return setError(result.error);
-    queue.discard(items.flatMap((e) => e.sets.map((s) => `set:${s.id}`)));
+    queue.discard(items.flatMap((e) => e.sets.map((s) => setKey(s.id))));
     setRest(null);
     router.push("/training");
     router.refresh();
   }
 
-  // The exercise in progress: the first with a set still to do. Its next set
-  // is what the docked bar offers to log.
+  /** Back to where the workout was opened from; it keeps running. */
+  function leave() {
+    if (window.history.length > 1) router.back();
+    else router.push("/training");
+  }
+
+  // ---- Where the workout is ----------------------------------------------
+
+  // The exercise in progress: the first with a set still to do.
   const currentIndex = items.findIndex((e) => e.sets.some((set) => !set.completedAt));
   const current = currentIndex >= 0 ? items[currentIndex] : null;
-  const nextSetIndex = current ? current.sets.findIndex((set) => !set.completedAt) : -1;
-  const nextTick = current && nextSetIndex >= 0 ? whatTickRecords(current, nextSetIndex) : null;
+  const focused = items.find((e) => e.id === focusId) ?? current ?? items.at(-1) ?? null;
+  const focusIndex = focused ? items.indexOf(focused) : -1;
 
-  // When an exercise is finished, the next one comes into view by itself —
-  // the thumb should not have to go looking for it.
-  const currentId = current?.id ?? null;
-  const shownCurrent = useRef(currentId);
-  useEffect(() => {
-    if (currentId === null || shownCurrent.current === currentId) return;
-    shownCurrent.current = currentId;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document
-      .getElementById(`exercise-${currentId}`)
-      ?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
-  }, [currentId]);
+  const selectedIndex = focused ? focused.sets.findIndex((s) => s.id === selectedSetId) : -1;
+  const openIndex = focused ? focused.sets.findIndex((s) => !s.completedAt) : -1;
+  // The set the editor holds: one opened by hand, else the focused
+  // exercise's next open set.
+  const targetIndex = selectedIndex >= 0 ? selectedIndex : openIndex;
+  const target = focused && targetIndex >= 0 ? focused.sets[targetIndex] : null;
+  const correcting = target?.completedAt != null;
+  const record = focused && target && !correcting ? whatCompleteRecords(focused, targetIndex) : null;
 
+  // A refusal names a set; find it, if it is still on screen.
+  const refusedId = setIdOf(saveState.refused);
+  const refusedAt = (() => {
+    for (const exercise of items) {
+      const index = exercise.sets.findIndex((s) => s.id === refusedId);
+      if (index >= 0) return { exercise, index };
+    }
+    return null;
+  })();
+
+  const phase = sessionPhase({
+    justCompleted,
+    refusedSetKnown: refusedAt !== null,
+    queue: saveState,
+    rest,
+    now,
+    hasOpenSet: current !== null,
+  });
+
+  const stateOf = (exercise: DraftExercise, set: SetDraft): SetState =>
+    setState({
+      setId: set.id,
+      completed: set.completedAt !== null,
+      isNow: phase === "ready" && exercise === focused && set === target && !correcting,
+      queue: saveState,
+    });
+
+  const allStates = items.flatMap((e) => e.sets.map((s) => stateOf(e, s)));
   const doneSets = items.reduce((n, e) => n + e.sets.filter((s) => s.completedAt).length, 0);
   const totalSets = items.reduce((n, e) => n + e.sets.length, 0);
-  const showRest =
-    rest !== null && (isPaused(rest) || now < rest.endsAt + REST_DONE_LINGER_MS);
-  const restLabel = rest ? (items.find((e) => e.id === rest.sessionExerciseId)?.name ?? null) : null;
-  const nextLabel =
-    current && nextSetIndex >= 0
-      ? `${current.id === rest?.sessionExerciseId ? "Set" : `${current.name} · set`} ${nextSetIndex + 1}${
-          nextTick?.values ? ` · ${shortSet(current.measure, nextTick.values, units)}` : ""
-        }`
-      : null;
+  const openSets = totalSets - doneSets;
+
+  const restOver =
+    rest !== null && !isPaused(rest) && now >= rest.endsAt && now < rest.endsAt + REST_OVER_NOTE_MS;
+
+  // When the exercise on screen changes by itself, the page starts at it.
+  const shownFocus = useRef(focused?.id ?? null);
+  useEffect(() => {
+    const id = focused?.id ?? null;
+    if (id === null || shownFocus.current === id) return;
+    shownFocus.current = id;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+  }, [focused?.id]);
+
+  function rowsFor(exercise: DraftExercise): SetRow[] {
+    return exercise.sets.map((set, index) => {
+      const state = stateOf(exercise, set);
+      let text: string | null;
+      if (set.completedAt || state === "refused") {
+        const values = fromDraft(set, exercise.measure, units);
+        text = values ? describeSet(exercise.measure, values, units) : null;
+      } else {
+        const planned = whatCompleteRecords(exercise, index).values;
+        text = planned ? describeSet(exercise.measure, planned, units) : null;
+      }
+      return {
+        id: set.id,
+        number: index + 1,
+        state,
+        text,
+        selected: exercise === focused && set === target,
+      };
+    });
+  }
+
+  // ---- The screen --------------------------------------------------------
+
+  const header = (
+    <header className="bg-card dark:bg-background pt-safe sticky top-0 z-20 -mx-4 border-b px-4 lg:mx-0 lg:rounded-b-2xl">
+      <div className="flex h-14 items-center gap-2">
+        <button
+          type="button"
+          onClick={leave}
+          className="text-volt -ml-2 flex min-h-11 items-center gap-0.5 pr-2 text-base font-medium"
+          aria-label="Back — the workout keeps running"
+        >
+          <ChevronLeft className="size-6" aria-hidden />
+          Back
+        </button>
+        <h1 className="min-w-0 flex-1 truncate text-center text-[1.0625rem] font-semibold">{session.name}</h1>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label="Workout menu"
+            className="bg-muted -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full"
+          >
+            <EllipsisVertical className="size-5" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem onSelect={() => setPicker({ replaceId: null })}>
+              <Plus aria-hidden /> Add exercise
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
+              <NotebookPen aria-hidden /> Session notes
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setConfirmFinish(true)}>
+              <Flag aria-hidden /> Finish workout
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDiscard(true)}>
+              <Trash2 aria-hidden /> Discard workout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 pb-2.5 text-[0.8125rem]">
+        <span className="tabular-nums" role="timer" aria-label="Workout time">
+          Session {formatClock(elapsedSeconds(session.startedAt, now))}
+        </span>
+        <span aria-hidden>·</span>
+        <span className="tabular-nums">
+          {doneSets} of {totalSets} sets
+        </span>
+        <span className="flex-1" />
+        <SyncPill state={saveState} onRetry={() => queue.retry()} />
+      </div>
+      <div className="pb-3">
+        <ProgressSegments states={allStates} />
+      </div>
+    </header>
+  );
+
+  let body: React.ReactNode;
+  let dock: React.ReactNode;
+
+  if (phase === "resting" && rest) {
+    const after = items.find((e) => e.id === rest.sessionExerciseId) ?? null;
+    const lastDone = after
+      ? [...after.sets].filter((s) => s.completedAt).sort((a, b) => (a.completedAt! < b.completedAt! ? 1 : -1))[0]
+      : undefined;
+    const nextExercise = current;
+    const nextIndex = nextExercise ? nextExercise.sets.findIndex((s) => !s.completedAt) : -1;
+    const nextValues = nextExercise && nextIndex >= 0 ? whatCompleteRecords(nextExercise, nextIndex).values : null;
+
+    body = (
+      <div className="space-y-3 pt-5">
+        <RestRing
+          timer={rest}
+          now={now}
+          onAdjust={(delta) => setRest(adjustRest(rest, delta, Date.now()))}
+          onPauseToggle={() =>
+            setRest(isPaused(rest) ? resumeRest(rest, Date.now()) : pauseRest(rest, Date.now()))
+          }
+        />
+        {after && lastDone ? (
+          (() => {
+            const state = stateOf(after, lastDone);
+            const values = fromDraft(lastDone, after.measure, units);
+            return (
+              <div className="bg-card flex items-center gap-3 rounded-2xl px-4 py-3">
+                <SetDisc state={state} number={after.sets.indexOf(lastDone) + 1} />
+                <p className="min-w-0 flex-1">
+                  <span className="text-muted-foreground block text-[0.8125rem] leading-snug">
+                    Just logged · {after.name}, set {after.sets.indexOf(lastDone) + 1}
+                  </span>
+                  <span className="block font-semibold tabular-nums">
+                    {values ? describeSet(after.measure, values, units) : "—"}
+                  </span>
+                </p>
+                <SetStateWord state={state} />
+              </div>
+            );
+          })()
+        ) : null}
+        {nextExercise && nextIndex >= 0 ? (
+          <div className="bg-card flex items-center gap-3 rounded-2xl px-4 py-3">
+            <p className="min-w-0 flex-1">
+              <span className="eyebrow block">Next</span>
+              <span className="block leading-snug font-semibold">
+                {nextExercise.name} · set {nextIndex + 1} of {nextExercise.sets.length}
+              </span>
+            </p>
+            <span className="figure shrink-0 text-lg">
+              {nextValues ? describeSet(nextExercise.measure, nextValues, units) : "—"}
+            </span>
+          </div>
+        ) : null}
+      </div>
+    );
+    dock = (
+      <Button
+        type="button"
+        variant="volt"
+        className="h-[3.625rem] w-full rounded-2xl text-base"
+        onClick={() => setRest(null)}
+      >
+        Skip rest <ChevronRight aria-hidden />
+      </Button>
+    );
+  } else {
+    const exerciseCard = focused ? (
+      <ExerciseCard
+        exercise={focused}
+        index={focusIndex}
+        count={items.length}
+        units={units}
+        last={previous[focused.exerciseId] ?? null}
+        setNumber={targetIndex + 1}
+        rows={rowsFor(focused)}
+        onSelect={(setId) => {
+          setSelectedSetId(setId === target?.id && selectedSetId !== null ? null : setId);
+        }}
+        onAlternative={() => setAlternativeFor(focused.id)}
+        onReplace={() => setPicker({ replaceId: focused.id })}
+        onNote={() => setOpenNotes((ids) => [...ids, focused.id])}
+        onRemoveLastSet={() => void removeLastSet(focused)}
+        onRemove={() => void removeExercise(focused)}
+        noteOpen={openNotes.includes(focused.id) || Boolean(focused.notes)}
+        onNoteSave={(value) => {
+          if (value !== (focused.notes ?? null)) void saveExerciseDetails(focused, { notes: value });
+        }}
+      >
+        {target && phase !== "refused" ? (
+          <SetEditor
+            key={target.id}
+            exercise={focused}
+            draft={target}
+            index={targetIndex}
+            units={units}
+            correcting={correcting}
+            locked={phase === "saving"}
+            suggested={(() => {
+              const guess = suggestion(focused, targetIndex);
+              return guess ? valuesToText(guess, units) : null;
+            })()}
+            last={previous[focused.exerciseId]?.sets[targetIndex] ?? null}
+            lastDate={previous[focused.exerciseId]?.date ?? null}
+            onChange={(draft) => applySet(focused.id, draft, focused.measure)}
+            onUndo={() => uncompleteSet(focused, target.id)}
+          />
+        ) : null}
+        <div className="flex items-center gap-2 pt-1">
+          <PendingButton
+            type="button"
+            variant="secondary"
+            className="rounded-full px-4"
+            pending={busy === `add-set:${focused.id}` || busy === `remove-set:${focused.id}`}
+            disabled={focused.sets.length >= 50}
+            onClick={() => void addSet(focused)}
+          >
+            <Plus aria-hidden /> Add set
+          </PendingButton>
+          <label className="text-muted-foreground ml-auto flex items-center gap-2 text-sm font-medium">
+            Rest
+            <select
+              className="border-input bg-card text-foreground h-11 rounded-full border px-3 text-base font-medium md:text-sm"
+              value={focused.restSeconds}
+              onChange={(event) =>
+                void saveExerciseDetails(focused, { restSeconds: Number(event.target.value) })
+              }
+            >
+              {[...new Set([...REST_OPTIONS, focused.restSeconds])]
+                .sort((a, b) => a - b)
+                .map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {seconds === 0 ? "Off" : formatClock(seconds)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </div>
+      </ExerciseCard>
+    ) : null;
+
+    const others = items.filter((e) => e !== focused);
+
+    body = (
+      <div className="space-y-3 pt-4">
+        {resumed ? (
+          <Alert>
+            <AlertDescription>
+              You already had this workout in progress, so it was opened instead
+              of starting a new one. Finish or discard it first.
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {phase === "refused" && refusedAt ? (
+          <div role="alert" className="bg-destructive/10 flex gap-3 rounded-2xl px-4 py-3">
+            <CircleAlert className="text-destructive mt-0.5 size-5 shrink-0" aria-hidden />
+            <div className="min-w-0 flex-1 text-sm">
+              <p>
+                <b className="font-semibold">
+                  {refusedAt.exercise.name}, set {refusedAt.index + 1} was not saved.
+                </b>{" "}
+                {saveState.error?.replace(/([^.!?])$/, "$1.")} It was not retried, and nothing moved on.
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="rounded-full"
+                  onClick={() => {
+                    const { exercise, index } = refusedAt;
+                    replaceLocally(exercise.id, { ...exercise.sets[index], completedAt: null });
+                    queue.dismissRefusal();
+                    setRest(null);
+                    setFocusId(exercise.id);
+                    setSelectedSetId(exercise.sets[index].id);
+                  }}
+                >
+                  Edit and retry
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="text-destructive rounded-full"
+                  onClick={() => {
+                    const { exercise, index } = refusedAt;
+                    const set = exercise.sets[index];
+                    replaceLocally(exercise.id, {
+                      ...set, weight: "", reps: "", duration: "", distance: "", completedAt: null,
+                    });
+                    queue.dismissRefusal();
+                    setRest(null);
+                  }}
+                >
+                  Undo this set
+                </Button>
+              </div>
+            </div>
+          </div>
+        ) : saveState.error ? (
+          <Alert variant="destructive">
+            <AlertDescription className="flex items-center justify-between gap-3">
+              <span>A change was not accepted: {saveState.error}</span>
+              <Button type="button" variant="ghost" size="sm" onClick={() => queue.dismissRefusal()}>
+                Dismiss
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {saveState.status === "unsaved" && phase !== "refused" ? (
+          <div className="bg-warning/12 flex gap-3 rounded-2xl px-4 py-3 text-sm">
+            <CloudOff className="text-warning mt-0.5 size-5 shrink-0" aria-hidden />
+            <p>
+              <b className="font-semibold">No connection.</b>{" "}
+              {saveState.pending === 1
+                ? "1 change is kept on this phone and will save on its own."
+                : `${saveState.pending} changes are kept on this phone and will save on their own.`}{" "}
+              Keep training.
+            </p>
+          </div>
+        ) : null}
+
+        {restOver && phase === "ready" && !correcting && target ? (
+          <p role="status" className="bg-volt-soft text-volt rounded-2xl px-4 py-2.5 text-sm font-semibold">
+            Rest over · set {targetIndex + 1} ready
+          </p>
+        ) : null}
+
+        {phase === "all-done" ? (
+          <div className="bg-card grid justify-items-center gap-2 rounded-2xl px-5 py-7 text-center">
+            <span className="bg-volt-soft text-volt flex size-14 items-center justify-center rounded-full">
+              <Check className="size-7" aria-hidden />
+            </span>
+            <h2 className="text-lg font-semibold">Every planned set is logged</h2>
+            <p className="text-muted-foreground max-w-[30ch] text-sm">
+              {saveState.pending > 0
+                ? `${saveState.pending} ${saveState.pending === 1 ? "set is" : "sets are"} still on this phone. Finish is offered once ${saveState.pending === 1 ? "it has" : "they have"} saved.`
+                : "Everything is saved. Finish to see the summary and any records."}
+            </p>
+          </div>
+        ) : null}
+
+        {items.length === 0 ? (
+          <div className="bg-card grid justify-items-center gap-3 rounded-2xl px-5 py-8 text-center">
+            <p className="text-muted-foreground text-sm">No exercises in this workout yet.</p>
+            <Button type="button" variant="volt" className="rounded-full" onClick={() => setPicker({ replaceId: null })}>
+              <Plus aria-hidden /> Add exercise
+            </Button>
+          </div>
+        ) : null}
+
+        {exerciseCard}
+
+        {others.length > 0 ? (
+          <section aria-labelledby="workout-list" className="pt-2">
+            <h2 id="workout-list" className="eyebrow px-1 pb-2">
+              This workout · {items.length} exercises
+            </h2>
+            <ul className="bg-card divide-border/70 divide-y rounded-2xl">
+              {others.map((exercise) => {
+                const done = exercise.sets.filter((s) => s.completedAt).length;
+                const all = exercise.sets.length > 0 && done === exercise.sets.length;
+                const number = items.indexOf(exercise) + 1;
+                return (
+                  <li key={exercise.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFocusId(exercise.id);
+                        setSelectedSetId(null);
+                      }}
+                      className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left"
+                    >
+                      <span
+                        className={cn(
+                          "flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-bold tabular-nums",
+                          all ? "bg-volt text-volt-foreground" : "ring-planned text-muted-foreground ring-[1.75px] ring-inset",
+                        )}
+                      >
+                        {all ? <Check className="size-4" strokeWidth={2.75} aria-hidden /> : number}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{exercise.name}</span>
+                        <span className="text-muted-foreground block truncate text-[0.8125rem]">
+                          {all
+                            ? `Done · ${exercise.sets.length} ${exercise.sets.length === 1 ? "set" : "sets"}`
+                            : `${done} of ${exercise.sets.length} sets${exercise === current ? " · next up" : ""}`}
+                        </span>
+                      </span>
+                      <ChevronRight className="text-muted-foreground size-4 shrink-0" aria-hidden />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
+        {items.length > 0 ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            className="w-full rounded-2xl"
+            onClick={() => setPicker({ replaceId: null })}
+          >
+            <Plus aria-hidden /> Add exercise
+          </Button>
+        ) : null}
+
+        {notesOpen || notes ? (
+          <div className="space-y-1.5 pt-2">
+            <label htmlFor="session-notes" className="eyebrow">Session notes</label>
+            <Textarea
+              id="session-notes"
+              value={notes}
+              maxLength={2000}
+              placeholder="How it went, anything to remember next time"
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </div>
+        ) : null}
+
+        {error ? (
+          <Alert variant="destructive" role="alert">
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+      </div>
+    );
+
+    if (phase === "refused" && refusedAt) {
+      dock = null;
+    } else if (correcting && focused && target) {
+      dock = (
+        <Button
+          type="button"
+          variant="secondary"
+          className="h-[3.625rem] w-full rounded-2xl text-base"
+          onClick={() => setSelectedSetId(null)}
+        >
+          <Check aria-hidden /> Done correcting set {targetIndex + 1}
+        </Button>
+      );
+    } else if (phase === "saving") {
+      const id = setIdOf(justCompleted);
+      const where = items.flatMap((e) => e.sets.map((s, i) => ({ s, i }))).find(({ s }) => s.id === id);
+      dock = (
+        <Button type="button" variant="volt" disabled aria-live="polite" className="h-[3.625rem] w-full rounded-2xl text-base">
+          <Spinner className="size-5" /> Saving set {where ? where.i + 1 : ""}…
+        </Button>
+      );
+    } else if (phase === "all-done") {
+      dock = (
+        <>
+          {saveState.status === "unsaved" ? (
+            <Button type="button" variant="secondary" className="w-full rounded-2xl" onClick={() => queue.retry()}>
+              <CloudOff aria-hidden /> Try sending now
+            </Button>
+          ) : null}
+          <PendingButton
+            type="button"
+            variant="volt"
+            className="h-[3.625rem] w-full rounded-2xl text-base"
+            disabled={saveState.pending > 0}
+            pending={finishing}
+            pendingLabel="Finishing…"
+            onClick={() => void finish()}
+          >
+            {saveState.pending > 0 ? (
+              <>
+                <Spinner className="size-5" /> Waiting for {saveState.pending}{" "}
+                {saveState.pending === 1 ? "set" : "sets"} to save
+              </>
+            ) : (
+              <>
+                <Flag aria-hidden /> Finish workout
+              </>
+            )}
+          </PendingButton>
+        </>
+      );
+    } else if (focused && target && record) {
+      dock = (
+        <Button
+          type="button"
+          variant="volt"
+          className="h-[3.625rem] w-full rounded-2xl text-base"
+          disabled={record.values === null}
+          onClick={() => completeSet(focused, targetIndex)}
+        >
+          <Check className="size-5" strokeWidth={2.75} aria-hidden />
+          <span className="truncate">
+            {record.values
+              ? `Complete set ${targetIndex + 1} · ${describeSet(focused.measure, record.values, units)}`
+              : record.invalid
+                ? `Check set ${targetIndex + 1}'s figures`
+                : `Enter set ${targetIndex + 1}'s figures`}
+          </span>
+        </Button>
+      );
+    } else if (current && focused !== current) {
+      dock = (
+        <Button
+          type="button"
+          variant="volt"
+          className="h-[3.625rem] w-full rounded-2xl text-base"
+          onClick={() => {
+            setFocusId(null);
+            setSelectedSetId(null);
+          }}
+        >
+          <span className="truncate">Next up: {current.name}</span>
+          <ChevronRight aria-hidden />
+        </Button>
+      );
+    } else {
+      dock = null;
+    }
+  }
 
   return (
     <div
-      className="space-y-4 pb-28 lg:pb-8"
+      className="pb-24 lg:mx-auto lg:max-w-xl"
       onFocus={(event) => {
-        if (event.target instanceof HTMLInputElement) {
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
           setTyping(true);
-          // Keep the field in sight above the keyboard.
-          event.target.scrollIntoView({ block: "center", behavior: "smooth" });
         }
       }}
       onBlur={(event) => {
-        if (event.target instanceof HTMLInputElement) setTyping(false);
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+          setTyping(false);
+        }
       }}
     >
-      {/* The slab: what the session is, how long, how far. */}
-      <Slab>
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="eyebrow">Session in progress</p>
-            <h1 className="display mt-1 text-3xl break-words">{session.name}</h1>
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Session options"
-                className="hover:text-slab-foreground -mr-2 shrink-0 hover:bg-white/10"
-              >
-                <EllipsisVertical />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setNotesOpen(true)}>
-                <NotebookPen aria-hidden /> Session notes
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDiscard(true)}>
-                <Trash2 aria-hidden /> Discard session
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
+      {header}
+      {body}
 
-        <div className="mt-3 flex items-end justify-between gap-4">
-          <p className="min-w-0">
-            <span className="eyebrow block">
-              {current
-                ? `Exercise ${currentIndex + 1} of ${items.length}`
-                : items.length > 0
-                  ? "Every set done"
-                  : "No exercises yet"}
-            </span>
-            <span className="mt-1 block truncate text-lg font-semibold">
-              {current ? current.name : items.length > 0 ? "Finish when you are ready" : "Add one below"}
-            </span>
-          </p>
-          <p className="shrink-0 text-right">
-            <span className="figure block text-4xl" role="timer" aria-label="Session time">
-              {formatClock(elapsedSeconds(session.startedAt, now))}
-            </span>
-            <span className="text-slab-muted text-xs tabular-nums">
-              {doneSets} / {totalSets} sets
-            </span>
-          </p>
-        </div>
-        <SlabBar
-          value={totalSets === 0 ? 0 : (doneSets / totalSets) * 100}
-          tone="volt"
-          className="mt-4 h-2"
-          label="Sets completed"
-        />
-        <div className="mt-3">
-          <SaveBadge state={saveState} onRetry={() => queue.retry()} />
-        </div>
-      </Slab>
+      {dock && !typing ? <SessionDock>{dock}</SessionDock> : null}
 
-      {resumed ? (
-        <Alert>
-          <AlertDescription>
-            You already had this session in progress, so it was opened instead
-            of starting a new one. Finish or discard it first.
-          </AlertDescription>
-        </Alert>
-      ) : null}
-
-      {saveState.error ? (
-        <Alert variant="destructive">
-          <AlertDescription>A set was not accepted: {saveState.error}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      {items.length === 0 ? (
-        <p className="text-muted-foreground rounded-2xl border border-dashed px-4 py-8 text-center text-sm">
-          No exercises yet. Add the first one below.
-        </p>
-      ) : null}
-
-      <ol className="space-y-3 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4 lg:space-y-0">
-        {items.map((exercise, exerciseIndex) => {
-          const last = previous[exercise.exerciseId];
-          const target = [
-            describeRepTarget(exercise.repMin, exercise.repMax),
-            exercise.targetWeightKg === null ? null : formatWeight(exercise.targetWeightKg, units),
-          ].filter(Boolean).join(" · ");
-          const convention = exercise.measure === "weight_reps" ? loadConvention(exercise) : null;
-          const exerciseDone = exercise.sets.length > 0 && exercise.sets.every((set) => set.completedAt);
-          const noteOpen = openNotes.includes(exercise.id) || Boolean(exercise.notes);
-          const isCurrent = exerciseIndex === currentIndex;
-          const isOpen = isCurrent || opened.includes(exercise.id);
-          const doneHere = exercise.sets.filter((set) => set.completedAt).length;
-          if (!isOpen) {
-            // Folded: one line, what is done, and a tap to open it.
-            return (
-              <li key={exercise.id} className="bg-card rounded-2xl">
-                <button
-                  type="button"
-                  aria-expanded={false}
-                  onClick={() => setOpened((ids) => [...ids, exercise.id])}
-                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
-                >
-                  <span
-                    className={cn(
-                      "flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums",
-                      exerciseDone ? "bg-slab text-volt" : "bg-muted",
-                    )}
-                  >
-                    {exerciseDone ? <Check className="size-4" aria-hidden strokeWidth={3} /> : exerciseIndex + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">{exercise.name}</span>
-                    <span className="text-muted-foreground block truncate text-xs">
-                      {exerciseDone
-                        ? `Done · ${exercise.sets.length} ${exercise.sets.length === 1 ? "set" : "sets"}`
-                        : `${doneHere} of ${exercise.sets.length} sets${target ? ` · ${target}` : ""}`}
-                    </span>
-                  </span>
-                  <ChevronDown className="text-muted-foreground size-4 shrink-0" aria-hidden />
-                </button>
-              </li>
-            );
-          }
-          return (
-            <li
-              key={exercise.id}
-              id={`exercise-${exercise.id}`}
-              className={cn("bg-card scroll-mt-20 rounded-2xl", isCurrent ? "ring-foreground ring-2" : "")}
+      <Dialog open={confirmFinish} onOpenChange={setConfirmFinish}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Finish this workout?</DialogTitle>
+            <DialogDescription>
+              {openSets > 0
+                ? `${openSets} ${openSets === 1 ? "set is" : "sets are"} not done. Only completed sets are recorded; the others are left out.`
+                : "Every set is done. Your history gets the summary and any records."}
+            </DialogDescription>
+          </DialogHeader>
+          {error ? (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setConfirmFinish(false)}>
+              Keep going
+            </Button>
+            <PendingButton
+              type="button"
+              variant="volt"
+              pending={finishing}
+              pendingLabel="Saving and finishing…"
+              onClick={() => void finish()}
             >
-              <div className="flex items-start gap-3 px-4 pt-4">
-                <span
-                  className={cn(
-                    "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-bold tabular-nums",
-                    exerciseDone ? "bg-slab text-volt" : "bg-muted",
-                  )}
-                >
-                  {exerciseDone ? <Check className="size-4" aria-hidden strokeWidth={3} /> : exerciseIndex + 1}
-                  {exerciseDone ? <span className="sr-only">Exercise {exerciseIndex + 1}, all sets done</span> : null}
-                </span>
-                <div className="min-w-0 flex-1">
-                  {isCurrent ? <p className="eyebrow text-foreground">Now</p> : null}
-                  <h2 className="display text-2xl break-words">{exercise.name}</h2>
-                  {/* Three things never shown alike: what was done LAST
-                      time, what is PLANNED, and what is done today (the
-                      tinted rows below). */}
-                  <dl className="mt-1 space-y-0.5 text-xs">
-                    <div className="flex gap-1.5">
-                      <dt className="text-muted-foreground w-11 shrink-0">Last</dt>
-                      <dd className="font-medium tabular-nums">
-                        {last && last.sets.length > 0
-                          ? summariseSets(exercise.measure, last.sets, units)
-                          : "First time"}
-                      </dd>
-                    </div>
-                    {target || convention ? (
-                      <div className="flex gap-1.5">
-                        <dt className="text-muted-foreground w-11 shrink-0">Plan</dt>
-                        <dd className="text-muted-foreground">
-                          {[target, convention].filter(Boolean).join(" · ")}
-                        </dd>
-                      </div>
-                    ) : null}
-                  </dl>
-                </div>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="-mr-2" aria-label={`Options for ${exercise.name}`}>
-                      <EllipsisVertical />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-52">
-                    <DropdownMenuItem asChild>
-                      <Link href={`/training/exercises/${exercise.exerciseId}`}>
-                        <Info aria-hidden /> How to do it
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setAlternativeFor(exercise.id)}>
-                      <Repeat aria-hidden /> Find an alternative
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setPicker({ replaceId: exercise.id })}>
-                      <Repeat aria-hidden /> Replace with any exercise
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      onSelect={() => setOpenNotes((current) => [...current, exercise.id])}
-                    >
-                      <NotebookPen aria-hidden /> Add a note
-                    </DropdownMenuItem>
-                        {!isCurrent ? (
-                      <DropdownMenuItem
-                        onSelect={() => setOpened((ids) => ids.filter((id) => id !== exercise.id))}
-                      >
-                        <ChevronDown aria-hidden className="rotate-180" /> Fold
-                      </DropdownMenuItem>
-                    ) : null}
-                    {exercise.sets.length > 0 ? (
-                      <DropdownMenuItem onSelect={() => void removeLastSet(exercise)}>
-                        <Minus aria-hidden /> Remove last set
-                      </DropdownMenuItem>
-                    ) : null}
-                    <DropdownMenuItem variant="destructive" onSelect={() => void removeExercise(exercise)}>
-                      <Trash2 aria-hidden /> Remove from session
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </div>
-
-              <SetTable
-                exercise={exercise}
-                units={units}
-                previousSets={last?.sets ?? []}
-                placeholderFor={(index) => {
-                  const guess = suggestion(exercise, index);
-                  return guess ? valuesToText(guess, units) : null;
-                }}
-                onChange={(draft) => applySet(exercise.id, draft, exercise.measure)}
-                onToggle={(index) => toggleSet(exercise, index)}
-                nextIndex={isCurrent ? nextSetIndex : -1}
-              />
-
-              <div className="flex items-center gap-2 px-4 pt-1 pb-4">
-                <PendingButton
-                  type="button"
-                  variant="secondary"
-                  className="rounded-full px-4"
-                  pending={busy === `add-set:${exercise.id}` || busy === `remove-set:${exercise.id}`}
-                  disabled={exercise.sets.length >= 50}
-                  onClick={() => void addSet(exercise)}
-                >
-                  <Plus aria-hidden /> Set
-                </PendingButton>
-                <label className="text-muted-foreground ml-auto flex items-center gap-2 text-xs font-semibold tracking-wide uppercase">
-                  Rest
-                  <select
-                    className="border-input bg-card text-foreground h-10 rounded-full border px-3 text-base font-medium normal-case md:text-sm"
-                    value={exercise.restSeconds}
-                    onChange={(event) =>
-                      void saveExerciseDetails(exercise, { restSeconds: Number(event.target.value) })
-                    }
-                  >
-                    {[...new Set([...REST_OPTIONS, exercise.restSeconds])]
-                      .sort((a, b) => a - b)
-                      .map((seconds) => (
-                        <option key={seconds} value={seconds}>
-                          {seconds === 0 ? "Off" : formatClock(seconds)}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-              </div>
-
-              {noteOpen ? (
-                <div className="border-t px-4 py-3">
-                  <Input
-                    aria-label={`Note for ${exercise.name}`}
-                    defaultValue={exercise.notes ?? ""}
-                    maxLength={500}
-                    placeholder="Note for this exercise"
-                    onBlur={(event) => {
-                      const value = event.target.value.trim() || null;
-                      if (value !== (exercise.notes ?? null)) {
-                        void saveExerciseDetails(exercise, { notes: value });
-                      }
-                    }}
-                  />
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ol>
-
-      <Button
-        type="button"
-        variant="outline"
-        size="lg"
-        className="w-full rounded-2xl"
-        onClick={() => setPicker({ replaceId: null })}
-      >
-        <Plus aria-hidden /> Add exercise
-      </Button>
-
-      {notesOpen || notes ? (
-        <div className="space-y-1.5">
-          <label htmlFor="session-notes" className="eyebrow">Session notes</label>
-          <Textarea
-            id="session-notes"
-            value={notes}
-            maxLength={2000}
-            placeholder="How it went, anything to remember next time"
-            onChange={(event) => setNotes(event.target.value)}
-          />
-        </div>
-      ) : null}
-
-      {error ? (
-        <Alert variant="destructive" role="alert">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      ) : null}
-
-      <PendingButton
-        type="button"
-        variant="volt"
-        size="lg"
-        // Brought into view clear of the docked bar and the tab bar.
-        className="min-h-[4.25rem] w-full scroll-mb-44 rounded-2xl text-lg"
-        pending={finishing}
-        pendingLabel="Saving and finishing…"
-        onClick={() => void finish()}
-      >
-        <Check aria-hidden /> Finish workout
-      </PendingButton>
+              Finish workout
+            </PendingButton>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmDiscard} onOpenChange={setConfirmDiscard}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Discard this session?</DialogTitle>
+            <DialogTitle>Discard this workout?</DialogTitle>
             <DialogDescription>
               Everything entered in it is deleted and nothing goes to your
               history. This cannot be undone.
@@ -953,141 +1294,144 @@ function ActiveSessionLive({ session, previous: initialPrevious, exercises: cata
           />
         );
       })()}
+    </div>
+  );
+}
 
-      {showRest && rest ? (
-        <RestTimerBar
-          timer={rest}
-          now={now}
-          label={restLabel}
-          next={nextLabel}
-          onAdjust={(delta) => setRest(adjustRest(rest, delta, Date.now()))}
-          onPauseToggle={() =>
-            setRest(isPaused(rest) ? resumeRest(rest, Date.now()) : pauseRest(rest, Date.now()))
-          }
-          onDismiss={() => setRest(null)}
-        />
-      ) : current && nextSetIndex >= 0 && !typing ? (
-        <NextSetBar
-          title={`${current.name}`}
-          setLabel={`Set ${nextSetIndex + 1} of ${current.sets.length}`}
-          values={(() => {
-            const tick = whatTickRecords(current, nextSetIndex);
-            return tick.values
-              ? { text: shortSet(current.measure, tick.values, units), suggested: tick.suggested }
-              : null;
-          })()}
-          onDone={() => toggleSet(current, nextSetIndex)}
+/**
+ * The exercise on screen: where it sits in the workout, its name (up to two
+ * lines), the plan and last time, its sets — and whatever the set being
+ * worked on needs, passed in as children.
+ */
+function ExerciseCard({
+  exercise,
+  index,
+  count,
+  units,
+  last,
+  setNumber,
+  rows,
+  onSelect,
+  onAlternative,
+  onReplace,
+  onNote,
+  onRemoveLastSet,
+  onRemove,
+  noteOpen,
+  onNoteSave,
+  children,
+}: {
+  exercise: DraftExercise;
+  index: number;
+  count: number;
+  units: UnitSystem;
+  last: ExerciseSessionRecord | null;
+  /** The set the editor holds, for "Back to set N" on the details page. */
+  setNumber: number;
+  rows: SetRow[];
+  onSelect: (setId: number) => void;
+  onAlternative: () => void;
+  onReplace: () => void;
+  onNote: () => void;
+  onRemoveLastSet: () => void;
+  onRemove: () => void;
+  noteOpen: boolean;
+  onNoteSave: (value: string | null) => void;
+  children: React.ReactNode;
+}) {
+  const target = [
+    describeRepTarget(exercise.repMin, exercise.repMax),
+    exercise.targetWeightKg === null ? null : formatWeight(exercise.targetWeightKg, units),
+  ].filter(Boolean).join(" · ");
+  const convention = exercise.measure === "weight_reps" ? loadConvention(exercise) : null;
+  const details = `/training/exercises/${exercise.exerciseId}?from=session${setNumber > 0 ? `&set=${setNumber}` : ""}`;
+
+  return (
+    <section className="bg-card grid gap-4 rounded-3xl p-4" aria-labelledby={`exercise-${exercise.id}`}>
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="eyebrow">
+            Exercise {index + 1} of {count}
+          </p>
+          <h2
+            id={`exercise-${exercise.id}`}
+            className="mt-0.5 line-clamp-2 text-[1.375rem] leading-tight font-semibold tracking-[-0.025em]"
+          >
+            {exercise.name}
+          </h2>
+          <p className="text-muted-foreground mt-1 text-[0.8125rem]">
+            {[target ? `Plan ${target}` : null, convention].filter(Boolean).join(" · ") || "No target set"}
+          </p>
+          <p className="text-muted-foreground text-[0.8125rem] tabular-nums">
+            Last time:{" "}
+            {last && last.sets.length > 0 ? summariseSets(exercise.measure, last.sets, units) : "first time"}
+          </p>
+        </div>
+        <Link
+          href={details}
+          aria-label={`About ${exercise.name}`}
+          className="bg-muted flex size-11 shrink-0 items-center justify-center rounded-full"
+        >
+          <Info className="size-5" aria-hidden />
+        </Link>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            aria-label={`Options for ${exercise.name}`}
+            className="bg-muted flex size-11 shrink-0 items-center justify-center rounded-full"
+          >
+            <EllipsisVertical className="size-5" aria-hidden />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-56">
+            <DropdownMenuItem onSelect={onAlternative}>
+              <Repeat aria-hidden /> Find an alternative
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onReplace}>
+              <Repeat aria-hidden /> Replace with any exercise
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onNote}>
+              <NotebookPen aria-hidden /> Add a note
+            </DropdownMenuItem>
+            {exercise.sets.length > 0 ? (
+              <DropdownMenuItem onSelect={onRemoveLastSet}>
+                <Minus aria-hidden /> Remove last set
+              </DropdownMenuItem>
+            ) : null}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+              <Trash2 aria-hidden /> Remove from workout
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {rows.length > 0 ? (
+        <SetRows rows={rows} exerciseName={exercise.name} onSelect={onSelect} />
+      ) : (
+        <p className="text-muted-foreground text-sm">No sets. Add one below.</p>
+      )}
+
+      {children}
+
+      {noteOpen ? (
+        <Input
+          aria-label={`Note for ${exercise.name}`}
+          defaultValue={exercise.notes ?? ""}
+          maxLength={500}
+          placeholder="Note for this exercise"
+          onBlur={(event) => onNoteSave(event.target.value.trim() || null)}
         />
       ) : null}
-    </div>
+    </section>
   );
 }
 
-/**
- * The next set, one thumb away: which exercise, which set, what it will
- * record — marked "suggested" until the figures are the user's own — and
- * the tick. Docked above the tab bar; the page leaves room for it, so it
- * covers nothing. While the rest timer runs, the timer takes this place and
- * names the next set itself.
- */
-function NextSetBar({
-  title,
-  setLabel,
-  values,
-  onDone,
-}: {
-  title: string;
-  setLabel: string;
-  values: { text: string; suggested: boolean } | null;
-  onDone: () => void;
-}) {
-  return (
-    <div className="on-slab bottom-above-tabs fixed inset-x-3 z-20 flex items-center gap-3 rounded-2xl py-2 pr-2 pl-4 shadow-lg dark:ring-1 dark:ring-white/15 lg:inset-x-auto lg:right-8 lg:bottom-8 lg:w-[26rem]">
-      <div className="min-w-0 flex-1">
-        <p className="eyebrow truncate">
-          Next · {setLabel}
-        </p>
-        <p className="truncate text-sm font-semibold">{title}</p>
-        <p className="text-slab-muted truncate text-xs tabular-nums">
-          {values ? (
-            <>
-              <span className="text-slab-foreground figure text-base">{values.text}</span>
-              {values.suggested ? " · planned, not logged yet" : " · as entered"}
-            </>
-          ) : (
-            "Enter the figures in the set row"
-          )}
-        </p>
-      </div>
-      <Button
-        type="button"
-        variant="volt"
-        className="h-12 shrink-0 rounded-xl px-5 text-base"
-        disabled={values === null}
-        onClick={onDone}
-      >
-        <Check className="size-5" aria-hidden strokeWidth={3} /> Done
-      </Button>
-    </div>
-  );
-}
+type Column = { field: DraftField; label: string; mode: "decimal" | "numeric" | "text" };
 
-/** "82.5 × 7 · 6 · 6 · 5": last time's sets, the load said once when it held. */
-function summariseSets(measure: Measure, sets: readonly SetValues[], units: UnitSystem): string {
-  if (measure === "weight_reps" && sets.every((set) => set.weightKg === sets[0].weightKg)) {
-    const first = sets[0];
-    if (first.weightKg !== null) {
-      const load = valuesToText(first, units).weight;
-      return `${load} ${weightUnit(units)} × ${sets.map((set) => set.reps ?? "—").join(" · ")}`;
-    }
-  }
-  return sets.map((set) => shortSet(measure, set, units)).join(" · ");
-}
-
-/**
- * The honest state of saving. "Saved" means the server has every change;
- * while anything is still only on this phone it says so, and offers the
- * retry. Text and icon, never colour alone.
- */
-function SaveBadge({ state, onRetry }: { state: QueueState; onRetry: () => void }) {
-  if (state.status === "unsaved") {
-    return (
-      <button
-        type="button"
-        onClick={onRetry}
-        className="bg-volt text-volt-foreground flex min-h-10 items-center gap-2 rounded-full px-4 text-sm font-semibold"
-      >
-        <CloudOff className="size-4" aria-hidden />
-        Not saved yet — kept on this phone. Retry
-      </button>
-    );
-  }
-  return (
-    <p role="status" className="text-slab-muted flex items-center gap-1.5 text-xs font-medium">
-      {state.status === "saving" ? (
-        <>
-          <Spinner className="size-3.5" /> Saving…
-        </>
-      ) : (
-        <>
-          <Check className="size-3.5" aria-hidden /> Everything saved
-        </>
-      )}
-    </p>
-  );
-}
-
-type Column = {
-  field: "weight" | "reps" | "duration" | "distance";
-  label: string;
-  mode: "decimal" | "numeric" | "text";
-};
-
-function columnsFor(measure: Measure, units: UnitSystem): Column[] {
+function columnsFor(measure: Measure): Column[] {
   switch (measure) {
     case "weight_reps":
       return [
-        { field: "weight", label: weightUnit(units), mode: "decimal" },
+        { field: "weight", label: "Weight", mode: "decimal" },
         { field: "reps", label: "Reps", mode: "numeric" },
       ];
     case "reps":
@@ -1096,158 +1440,149 @@ function columnsFor(measure: Measure, units: UnitSystem): Column[] {
       return [{ field: "duration", label: "Time", mode: "text" }];
     case "distance_duration":
       return [
-        { field: "distance", label: distanceUnit(units), mode: "decimal" },
+        { field: "distance", label: "Distance", mode: "decimal" },
         { field: "duration", label: "Time", mode: "text" },
       ];
   }
 }
 
 /**
- * Last time's set, as short as it can be said: "80 × 7", "12", "1:15",
- * "5 km 27:10". Short enough for a narrow column, and allowed to wrap onto
- * a second line there rather than being cut to "5 km in 2…".
+ * The set being worked on: a stepper per figure, and "Reuse" for last
+ * time's same set. Reusing copies figures in; it never completes anything
+ * — only the Complete button does. A saved set opened here is corrected in
+ * place: each change is saved as it is made.
  */
-function shortSet(measure: Measure, set: SetValues, units: UnitSystem): string {
-  const text = valuesToText(set, units);
-  switch (measure) {
-    case "weight_reps":
-      if (set.weightKg === null || set.reps === null) return "—";
-      return `${text.weight} × ${set.reps}`;
-    case "reps":
-      return set.reps === null ? "—" : String(set.reps);
-    case "duration":
-      return text.duration || "—";
-    case "distance_duration":
-      return [text.distance ? `${text.distance} ${distanceUnit(units)}` : null, text.duration || null]
-        .filter(Boolean)
-        .join(" ") || "—";
-  }
-}
-
-/**
- * Set | Previous | figures | done.
- *
- * Two states that must never be confused (spec §16.5):
- *
- *   PLANNED  a number in the field is a target or a suggestion. The field
- *            is white, the figure grey, the tick an empty ring.
- *   DONE     the row is tinted, the figures are ink and bold, the tick is
- *            a filled disc — and only then does the set count.
- *
- * A prefilled weight never makes a set done; only the tick does. Tapping
- * "previous" copies last time's figures in, still as a plan.
- */
-function SetTable({
+function SetEditor({
   exercise,
+  draft,
+  index,
   units,
-  previousSets,
-  placeholderFor,
+  correcting,
+  locked,
+  suggested,
+  last,
+  lastDate,
   onChange,
-  onToggle,
-  nextIndex,
+  onUndo,
 }: {
-  /** The set to do next, marked so it is found at a glance; -1 for none. */
-  nextIndex: number;
   exercise: DraftExercise;
+  draft: SetDraft;
+  index: number;
   units: UnitSystem;
-  previousSets: readonly SetValues[];
-  placeholderFor: (index: number) => Pick<SetDraft, "weight" | "reps" | "duration" | "distance"> | null;
+  correcting: boolean;
+  locked: boolean;
+  suggested: Pick<SetDraft, DraftField> | null;
+  last: SetValues | null;
+  lastDate: string | null;
   onChange: (draft: SetDraft) => void;
-  onToggle: (index: number) => void;
+  onUndo: () => void;
 }) {
-  const { measure } = exercise;
-  const columns = columnsFor(measure, units);
+  const columns = columnsFor(exercise.measure);
+  const invalid = fromDraft(draft, exercise.measure, units) === null;
+  const convention = exercise.measure === "weight_reps" ? loadConvention(exercise) : null;
+  const plan = describeRepTarget(exercise.repMin, exercise.repMax);
 
-  if (exercise.sets.length === 0) {
-    return <p className="text-muted-foreground px-4 py-3 text-sm">No sets. Add one below.</p>;
-  }
+  const caption = (field: DraftField): string | null => {
+    switch (field) {
+      case "weight":
+        return `${weightUnit(units)}${convention?.startsWith("Weight of one") ? " · each" : convention?.startsWith("Total") ? " · total" : ""}`;
+      case "reps":
+        return plan ? `plan ${plan.replace(/ reps?$/, "")}` : "reps";
+      case "duration":
+        return "min:sec";
+      case "distance":
+        return distanceUnit(units);
+    }
+  };
+  const stepLabel = (field: DraftField) => {
+    const size = stepSize(field, units);
+    switch (field) {
+      case "weight":
+        return `${size} ${weightUnit(units)}`;
+      case "reps":
+        return "One rep";
+      case "duration":
+        return `${size} seconds`;
+      case "distance":
+        return `${size} ${distanceUnit(units)}`;
+    }
+  };
+
+  const lastText = last ? describeSet(exercise.measure, last, units) : null;
 
   return (
-    <div className="px-2 pt-3" role="group" aria-label={`Sets of ${exercise.name}`}>
-      <div className="eyebrow flex items-center gap-2 px-2 pb-1.5">
-        <span className="w-6 text-center">Set</span>
-        <span className="w-[4.5rem] lg:w-28">Previous</span>
+    <div className="grid gap-3">
+      {correcting ? (
+        <div className="bg-muted flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm">
+          <span>
+            <b className="font-semibold">Correcting set {index + 1}.</b> Changes save as you make them.
+          </span>
+          <Button type="button" variant="ghost" size="sm" className="text-volt shrink-0" onClick={onUndo}>
+            Mark not done
+          </Button>
+        </div>
+      ) : null}
+      <div className={cn("grid gap-2.5", columns.length > 1 ? "grid-cols-2" : "grid-cols-1")}>
         {columns.map((column) => (
-          <span key={column.field} className="flex-1 text-center">{column.label}</span>
+          <Stepper
+            key={column.field}
+            id={`set-${draft.id}-${column.field}`}
+            label={column.label}
+            caption={caption(column.field)}
+            value={draft[column.field]}
+            placeholder={suggested?.[column.field] || (column.field === "duration" ? "0:00" : "–")}
+            inputMode={column.mode}
+            invalid={invalid}
+            disabled={locked}
+            stepLabel={stepLabel(column.field)}
+            onChange={(value) => onChange({ ...draft, [column.field]: value })}
+            onStep={(direction) =>
+              onChange({
+                ...draft,
+                [column.field]: stepField(column.field, draft[column.field], suggested?.[column.field] ?? "", direction, units),
+              })
+            }
+          />
         ))}
-        <span className="w-12 text-center">Done</span>
       </div>
-      <ul className="space-y-1.5 pb-2">
-        {exercise.sets.map((set, index) => {
-          const done = set.completedAt !== null;
-          const invalid = fromDraft(set, measure, units) === null;
-          const hint = placeholderFor(index);
-          const before = previousSets[index] ?? null;
-          return (
-            <li
-              key={set.id}
-              aria-current={index === nextIndex ? "step" : undefined}
-              className={cn(
-                "flex items-center gap-2 rounded-xl px-2 py-1 transition-colors",
-                done ? "bg-volt/25" : index === nextIndex ? "bg-muted" : "",
-              )}
-            >
-              <span className="w-6 text-center text-sm font-bold tabular-nums">{index + 1}</span>
-              {before ? (
-                <button
-                  type="button"
-                  disabled={done}
-                  onClick={() => onChange({ ...set, ...valuesToText(before, units) })}
-                  aria-label={`Set ${index + 1}: use last time's ${shortSet(measure, before, units)}`}
-                  className="text-muted-foreground w-[4.5rem] py-2 text-left text-sm leading-tight tabular-nums underline decoration-dotted underline-offset-4 disabled:no-underline lg:w-28"
-                >
-                  {shortSet(measure, before, units)}
-                </button>
-              ) : (
-                <span className="text-muted-foreground w-[4.5rem] text-sm lg:w-28">—</span>
-              )}
-              {columns.map((column) => (
-                <Input
-                  key={column.field}
-                  aria-label={`${exercise.name} set ${index + 1} ${column.label}`}
-                  aria-invalid={invalid || undefined}
-                  inputMode={column.mode}
-                  enterKeyHint="done"
-                  autoComplete="off"
-                  value={set[column.field]}
-                  placeholder={hint?.[column.field] || (column.field === "duration" ? "0:00" : "–")}
-                  onChange={(event) => onChange({ ...set, [column.field]: event.target.value })}
-                  onFocus={(event) => event.target.select()}
-                  className={cn(
-                    // Three things that must not look alike: an empty
-                    // field showing a SUGGESTION (pale, lighter weight), a
-                    // figure that is IN the field but not ticked (ink), and
-                    // a DONE set (ink, on the tinted row, no field border).
-                    "figure h-12 min-w-0 flex-1 px-1 text-center text-2xl md:text-2xl",
-                    "placeholder:text-muted-foreground/45 placeholder:font-medium",
-                    done ? "border-transparent bg-transparent" : "",
-                  )}
-                />
-              ))}
-              <button
-                type="button"
-                aria-pressed={done}
-                aria-label={`${exercise.name} set ${index + 1}: ${done ? "done — tap to undo" : "mark done"}`}
-                onClick={() => onToggle(index)}
-                className={cn(
-                  "flex size-12 shrink-0 items-center justify-center rounded-full border-2 transition-colors",
-                  done
-                    ? "border-slab bg-slab text-volt dark:border-volt"
-                    : index === nextIndex
-                      ? "border-foreground text-foreground/25"
-                      : "border-input text-transparent",
-                )}
-              >
-                {invalid ? (
-                  <CircleAlert className="text-destructive size-5" aria-hidden />
-                ) : (
-                  <Check className="size-6" aria-hidden strokeWidth={3} />
-                )}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+      {last && lastText && !correcting ? (
+        <div className="bg-muted flex items-center justify-between gap-3 rounded-[0.875rem] py-2 pr-2 pl-3.5">
+          <span className="text-muted-foreground text-[0.8125rem] leading-tight">
+            Last time
+            {lastDate ? (
+              <>
+                <br />
+                {new Date(lastDate).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}
+              </>
+            ) : null}
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={locked}
+            className="bg-card text-volt min-h-10 shrink-0 rounded-[0.6875rem] px-3"
+            onClick={() => onChange({ ...draft, ...valuesToText(last, units) })}
+          >
+            <Repeat aria-hidden /> Reuse {lastText}
+          </Button>
+        </div>
+      ) : null}
+      {invalid ? (
+        <p className="text-destructive text-sm" role="alert">
+          A figure here is not a number this set can hold — check it.
+        </p>
+      ) : null}
     </div>
   );
+}
+
+/** "82.5 kg × 7 · 6 · 6 · 5": last time's sets, the load said once when it held. */
+function summariseSets(measure: Measure, sets: readonly SetValues[], units: UnitSystem): string {
+  if (measure === "weight_reps" && sets.every((set) => set.weightKg === sets[0].weightKg)) {
+    const first = sets[0];
+    if (first.weightKg !== null) {
+      return `${formatWeight(first.weightKg, units)} × ${sets.map((set) => set.reps ?? "—").join(" · ")}`;
+    }
+  }
+  return sets.map((set) => describeSet(measure, set, units)).join(" · ");
 }

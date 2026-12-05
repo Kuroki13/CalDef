@@ -51,6 +51,7 @@
   --font-display: var(--font-geist-sans);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-planned: var(--planned);
   --color-macro-protein: var(--macro-protein);
   --color-macro-carbs: var(--macro-carbs);
   --color-macro-fat: var(--macro-fat);
@@ -115,6 +116,8 @@
   --destructive: #B42318;
   --success: #1B7A53;
   --warning: #965800;
+  /* The outline of a planned set (V3: 3.9:1 on white). */
+  --planned: #857D94;
   --gold: #8A6A35;
   --macro-protein: var(--volt);
   --macro-carbs: var(--foreground);
@@ -170,6 +173,7 @@
   --destructive: #FF8C82;
   --success: #63D6A3;
   --warning: #F2B65C;
+  --planned: #7A7290;
   --gold: #D8B67A;
   --border: rgb(255 255 255 / 9%);
   --input: rgb(255 255 255 / 16%);

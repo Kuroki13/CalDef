@@ -17,8 +17,8 @@
 
 import { ChevronRight, LayoutGrid } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { LinkPending } from "@/components/pending-nav";
 import { useIsClient, useNow } from "@/components/training/use-now";
@@ -45,6 +45,9 @@ import {
 import { formatClock } from "@/lib/training/format";
 import { parseRestTimer } from "@/lib/training/timer";
 import { cn } from "@/lib/utils";
+
+/** The live workout's address: full screen, no top bar, no tab bar. */
+const LIVE_SESSION = "/training/session";
 
 export function Wordmark({ className }: { className?: string }) {
   return (
@@ -107,6 +110,8 @@ export function AppSidebar() {
 export function AppTopBar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  // The live workout is full screen: it has its own top, with a way back.
+  if (pathname === LIVE_SESSION) return null;
 
   return (
     <header className="bg-card dark:bg-background pt-safe sticky top-0 z-30 border-b lg:hidden">
@@ -198,9 +203,19 @@ type ShellSession = { session: CapsuleSession | null; userId: string };
 export function AppTabBar({ session, userId }: ShellSession) {
   const pathname = usePathname();
   const typing = useKeyboardOpen();
-  if (typing) return null;
+  // The capsule's facts come from the server with the shell, which a client
+  // navigation does not re-read. Leaving the live workout is when they have
+  // changed — sets were logged there — so the shell is read again once.
+  const router = useRouter();
+  const was = useRef(pathname);
+  useEffect(() => {
+    if (was.current === LIVE_SESSION && pathname !== LIVE_SESSION) router.refresh();
+    was.current = pathname;
+  }, [pathname, router]);
+  // The live workout is full screen, its one action at the bottom.
+  if (typing || pathname === LIVE_SESSION) return null;
 
-  const showCapsule = session !== null && pathname !== "/training/session";
+  const showCapsule = session !== null;
 
   return (
     <nav
@@ -245,7 +260,7 @@ export function AppTabBar({ session, userId }: ShellSession) {
 /** The capsule on a wide screen, where there is no tab bar to hold it. */
 export function DesktopCapsule({ session, userId }: ShellSession) {
   const pathname = usePathname();
-  if (!session || pathname === "/training/session") return null;
+  if (!session || pathname === LIVE_SESSION) return null;
   return (
     <div className="fixed right-8 bottom-8 z-20 hidden w-[26rem] lg:block">
       <SessionCapsule session={session} userId={userId} />
