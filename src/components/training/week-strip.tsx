@@ -1,11 +1,11 @@
 /**
- * The week at a glance, on the slab: seven days, what was done, what is
+ * The week at a glance, on a card: seven days, what was done, what is
  * planned, and which one is today.
  *
  * Each state has its own shape as well as its own colour — a filled volt
- * disc with a tick for a session done, a ring for one planned, a plain
- * number otherwise — and today is underlined. The whole thing is also
- * described in words for a screen reader.
+ * disc with a tick for a session done, a quiet ring for one planned, a
+ * plain number otherwise — and today has a heavy volt ring. The whole
+ * thing is also described in words for a screen reader.
  */
 
 import { Check } from "lucide-react";
@@ -30,9 +30,11 @@ export function WeekStrip({ week }: { week: DayMark[] }) {
                 "flex size-9 items-center justify-center rounded-full text-sm font-semibold tabular-nums",
                 done
                   ? "bg-volt text-volt-foreground"
-                  : planned
-                    ? "border-volt border-2 border-dashed"
-                    : "bg-white/8",
+                  : day.isToday
+                    ? "text-volt ring-volt ring-[2.5px] ring-inset"
+                    : planned
+                      ? "text-foreground ring-planned ring-[1.75px] ring-inset"
+                      : "text-muted-foreground",
               )}
             >
               {done ? <Check className="size-4" aria-hidden strokeWidth={3} /> : <span aria-hidden>{day.day}</span>}
@@ -46,10 +48,7 @@ export function WeekStrip({ week }: { week: DayMark[] }) {
                     : "nothing"}
               </span>
             </span>
-            <span
-              aria-hidden
-              className={cn("h-0.5 w-5 rounded-full", day.isToday ? "bg-slab-foreground" : "")}
-            />
+            <span aria-hidden className={cn("h-0.5 w-5 rounded-full", day.isToday ? "bg-volt" : "")} />
           </li>
         );
       })}

@@ -5,6 +5,7 @@ import {
   dateRange,
   daysBetween,
   isIsoDate,
+  isoWeekNumber,
   startOfIsoWeek,
   todayInTimeZone,
 } from "./dates";
@@ -87,5 +88,15 @@ describe("formatLongDate", () => {
     const { formatLongDate } = await import("@/lib/dates");
     expect(formatLongDate("2026-11-16")).toBe("Mon 16 Nov");
     expect(formatLongDate("2026-01-01")).toBe("Thu 1 Jan");
+  });
+});
+
+describe("isoWeekNumber", () => {
+  it("numbers weeks the ISO way, across year ends", () => {
+    expect(isoWeekNumber("2026-12-05")).toBe(49);
+    expect(isoWeekNumber("2026-01-01")).toBe(1); // a Thursday
+    expect(isoWeekNumber("2027-01-01")).toBe(53); // Friday of 2026's week 53
+    expect(isoWeekNumber("2024-12-30")).toBe(1); // Monday of 2025's week 1
+    expect(isoWeekNumber("2021-01-03")).toBe(53);
   });
 });

@@ -75,3 +75,24 @@ export function searchExercises<T extends Exercise>(
     )
     .map((entry) => entry.exercise);
 }
+
+/**
+ * The alias a query found an exercise by, when its name alone would not
+ * have — "developpe couche" on "Barbell Bench Press" gives "développé
+ * couché" — so a result says why it is there. Null when the name matches,
+ * or nothing was typed.
+ */
+export function matchedAlias(exercise: Pick<Exercise, "name" | "aliases">, query: string): string | null {
+  const words = foldText(query).split(" ").filter(Boolean);
+  if (words.length === 0) return null;
+  const name = foldText(exercise.name);
+  if (words.every((word) => name.includes(word))) return null;
+  return (
+    exercise.aliases.find((alias) => {
+      const folded = foldText(alias);
+      return words.every((word) => folded.includes(word));
+    }) ??
+    exercise.aliases.find((alias) => words.some((word) => foldText(alias).includes(word))) ??
+    null
+  );
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import catalogue from "@/lib/training/data/exercises.json";
-import { foldText, searchExercises } from "@/lib/training/search";
+import { foldText, matchedAlias, searchExercises } from "@/lib/training/search";
 import {
   EQUIPMENT,
   MEASURES,
@@ -111,5 +111,16 @@ describe("searchExercises", () => {
     const all = searchExercises(exercises, {});
     expect(all).toHaveLength(exercises.length);
     expect(all[0].name.localeCompare(all[1].name)).toBeLessThanOrEqual(0);
+  });
+});
+
+describe("matchedAlias", () => {
+  const bench = { name: "Barbell Bench Press", aliases: ["bench", "développé couché"] };
+  it("names the alias that found it, accents ignored", () => {
+    expect(matchedAlias(bench, "developpe couche")).toBe("développé couché");
+  });
+  it("is null when the name matches, or nothing was typed", () => {
+    expect(matchedAlias(bench, "bench pr")).toBeNull();
+    expect(matchedAlias(bench, "  ")).toBeNull();
   });
 });
