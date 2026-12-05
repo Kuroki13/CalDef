@@ -44,9 +44,11 @@ exercise and set, or the rest countdown and next set, or "N sets waiting to
 sync" with an amber dot; hidden while the keyboard is up; returning restores
 the previous tab and scroll position.
 
-**Light mode.** L1 "Open porcelain" is preferred (white top, `default` status
-bar). If the on-device test shows the bar does not follow dark mode, L2 is a
-Midnight cap no taller than the status bar (50 pt), not a band.
+**Light mode.** L1 "Open porcelain" (white top, `default` status bar,
+`theme-color` per scheme). **Decided 2026-12-05** after the owner's iPhone
+test: the variants differed little, iOS blurs the top, nothing was
+unreadable, and the owner left the choice to the preferred direction. L2 is
+not built.
 
 **Accessibility (measured).** Smallest text 11 px; planned-set outline
 `#857D94` light (3.9:1) / `#7A7290` dark (4.1:1) — V2's was 1.7:1; all text
@@ -57,7 +59,7 @@ keeps "œ", so "oeuf" cannot match a Ciqual "Œuf …" in local ranking; the
 remaining retry tokens (Quick Add, recipes, saved meals, AI review). Media
 hand review rejected Everkinetic's only barbell row (reverse grip).
 
-**Unverified on a physical iPhone:** the status-bar behaviour (lab test), the
+**Unverified on a physical iPhone:** the
 real keyboard with the dock, lock-and-resume on the new screens, motion
 smoothness, one-handed reach, video playback; haptics are not promised.
 

@@ -7,7 +7,7 @@ true.
 A feature belongs under DONE only if it was **tested and verified**, not
 merely written. "It compiles" is not done.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-05
 
 ---
 
@@ -51,11 +51,11 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 |---|---|
 | Ligature folding in food search | DONE — `6077d21` on main, migration 26 on dev + prod |
 | Every food-add path written once, whole | DONE — `fabb256` on main |
-| Status-bar lab (`/lab/statusbar/`, 4 variants) | LIVE on production since `46e6073` — **waiting for the owner's iPhone results**. Remove afterwards: `public/lab/`, the `/lab` entry in `src/lib/supabase/proxy.ts` PUBLIC_PREFIXES, and the `/lab` X-Robots-Tag rule in `next.config.ts` (all marked TEMPORARY) |
+| Status-bar lab (`/lab/statusbar/`, 4 variants) | DONE 2026-12-05 — owner tested on iPhone: the variants differ little, the top shows iOS's blur, nothing unreadable; owner delegated the choice → **L1 "Open porcelain"** (`default` status bar, `theme-color` per scheme). Lab removed (pages, `/lab` public prefix, X-Robots rule) |
 | Exercise usage (read-only, production) | DONE — 1 completed session, 1 template, 8 exercises so far: too little for a top-20 by frequency. Ranking kept out of the public repo |
 | Media wave 1 (the owner's 8 exercises) | REVIEWED by hand — 7 with licensed start/end drawings, wrist curl none; mapping kept locally (`.vercel/caldef-ops/media-wave1.json`, git-ignored) until wave 2 makes it a neutral catalogue file. wger clips: candidates, not yet watched |
-| Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (this commit) — awaiting the owner's review on the preview |
-| Phase 2 — shell, navigation, capsule | NEXT — depends on the status-bar result (L1 or L2 top) |
+| Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (`a1b5db6`) — awaiting the owner's review on the preview |
+| Phase 2 — shell, navigation, capsule | NEXT — status bar decided: L1 |
 | Phases 3–8 | TODO |
 | Media UI | GATED — phases 12–13 stable first |
 
@@ -1018,8 +1018,25 @@ What is left, and **Phase 11 stays open until it is done**:
   food, logged it, retired it, saw it leave the library and appear under
   the toggle with its retirement date, restored it, and watched it come
   back to both the library and search with its usage count intact.
-- **Signup is closed, in two places, and both have to be undone to open
-  it.** As of 2026-09-07 `SIGNUP_ALLOWLIST` is unset in production, which
+- **Signup is OPEN on production since 2026-12-05** (owner's decision,
+  PRODUCT_SPEC §17): `SIGNUP_ALLOWLIST=*` in Vercel production and
+  `disable_signup=false` on `CalDef-prod`. Consequences now live: the rate
+  limiter's "when this changes" condition below is met — the Gemini bucket
+  is per instance and cannot bound the shared daily quota, so a heavy user
+  can exhaust AI for everyone (a refusal, never a bill). No password
+  recovery exists yet, which matters more with more users. To close again:
+  unset the variable and redeploy, and set `disable_signup` back to true.
+  Verified 2026-12-05 on production (`8cfbf80`, deployment
+  `dpl_5Ybo3txY…` READY): `/signup` renders the form, `/login` links to
+  it, and a probe signup (`caldef.open-signup.probe@example.com`) returned
+  a session with a profile row; that one account was then deleted by exact
+  address (users 4 → 5 → 4). The same day `CalDef-prod` was restored from
+  the free-plan inactivity pause (restore requested via the Management API;
+  ACTIVE_HEALTHY within a minute). Tests 1102/1102, typecheck, lint, build
+  all pass.
+  History of the closed state follows.
+- ~~**Signup is closed, in two places, and both have to be undone to open
+  it.**~~ As of 2026-09-07 `SIGNUP_ALLOWLIST` is unset in production, which
   means nobody, and `disable_signup` is `true` on the Supabase project,
   which closes `/auth/v1/signup` to the publishable key as well. To let an
   address in: add it to the Vercel variable **and redeploy** — Next inlines

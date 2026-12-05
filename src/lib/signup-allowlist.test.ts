@@ -75,3 +75,20 @@ describe("normaliseAddress", () => {
     expect(normaliseAddress("  A@B.COM ")).toBe("a@b.com");
   });
 });
+
+describe("open signup", () => {
+  it("admits any address when the list is exactly *", () => {
+    const list = parseAllowlist("*");
+    expect(list.size).toBe(1);
+    expect(isSignupAllowed("anyone@example.com", list)).toBe(true);
+    expect(isSignupAllowed("  Friend@Example.org ", list)).toBe(true);
+  });
+
+  it("is never produced by something that only looks like it", () => {
+    for (const raw of ["**", "*@", "all", "true", " , "]) {
+      expect(isSignupAllowed("stranger@example.com", parseAllowlist(raw))).toBe(
+        false,
+      );
+    }
+  });
+});
