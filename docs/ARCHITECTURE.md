@@ -379,7 +379,12 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     and a partial unique index allows one session in progress per user
     (`start_workout`); adding a set is an upsert on its position.
     `finish_workout` is called only after the queue has flushed, and the
-    screen says "finished" only on its answer.
+    screen says "finished" only on its answer. The queue's state names
+    which keys still wait and which save was refused; the screen's states
+    (`lib/training/session-flow.ts`) are derived from that, the rest timer
+    and the clock — a set is "Saved" only once nothing for it waits, and
+    during a rest there is no Complete action at all. Client limits on a
+    set's figures equal the server's (`set-draft.ts` / `input.ts`).
 
 21. **Durations are subtraction, not counting.** The session clock and the
     rest timer are `now − timestamp` (`lib/training/timer.ts`); the
@@ -484,6 +489,9 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     invariant 24; where the workout is comes from `lib/training/capsule.ts`
     with the same rule as the session screen (first exercise with an open
     set). A set kept on the phone is shown as waiting, never as saved.
+    The live workout (`/training/session`) is full screen: the shell hides
+    its top bar and tab bar there, and re-reads the capsule's facts
+    (`router.refresh`) once when the session is left.
 
 ## 6. Adaptive TDEE model
 

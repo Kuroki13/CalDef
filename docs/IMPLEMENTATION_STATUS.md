@@ -56,8 +56,9 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 | Media wave 1 (the owner's 8 exercises) | REVIEWED by hand — 7 with licensed start/end drawings, wrist curl none; mapping kept locally (`.vercel/caldef-ops/media-wave1.json`, git-ignored) until wave 2 makes it a neutral catalogue file. wger clips: candidates, not yet watched |
 | Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (`a1b5db6`) — awaiting the owner's review on the preview |
 | Phase 2 — shell, navigation, capsule, Today | DONE on `caldef-2` 2026-12-05 — awaiting the owner's review on the preview. L1 top bar (light/near-black, `default` status bar, per-theme `themeColor` + sync to the app's chosen theme), "More" grid sheet (6 tiles), solid tab bar (purple + heavier stroke + top mark, 12 px labels, hidden while a field has the keyboard), session capsule as the tab bar's first row (training / resting countdown / "N sets waiting to sync" amber; desktop docked bottom right), `Slab` as an inset Midnight card, Today per V3 (balance card, workout card, meals as full rows with "Add", three thumb tiles incl. weigh-in sheet). Seen in a browser on development at 360/390/1280, light and dark, with a real session (training and resting states) and a simulated unsent queue (waiting state). Tests 1111, typecheck, lint, build pass. Not seen on an iPhone |
-| Phase 3 — live session, training home, library (no media) | NEXT |
-| Phases 4–8 | TODO |
+| Phase 3 — live session, training home, library (no media) | DONE on `caldef-2` 2026-12-05 (`534d42f`, `7bb195f`) — awaiting the owner's review on the preview. Live workout full screen (no top bar, no tab bar) in explicit states — set ready / saving / resting / refused / all done (`lib/training/session-flow.ts`) — one primary action ("Complete set N · 80 kg × 6", locked while saving; "Skip rest" while resting, no Complete then), set rows with state word + shape (Saved, Saving, Waiting to sync, Not saved, Now, Planned), steppers whose figure is a typed field, "Reuse" last time, saved sets corrected in place, rest arc, Finish only once nothing waits (and "Finish workout" in the menu, with what is left out said first). Exercise page: "Back to set N", "Already in this workout". Training home per V3 (one "now" card, week on a light card, three shortcuts). Library: chips with counts, "Your lifts", matched alias shown, monogram plates. Seen in a browser on development (real refusal, real offline/online, finish) at 360/390/1280, light and dark. Not seen on an iPhone. V3's "Latest record" card on the Training home is not built (an honest all-time record needs every session read) |
+| Phase 4 — Nutrition (usuals first, edit sheet, pips) | NEXT — retry tokens for the remaining paths first, separately |
+| Phases 5–8 | TODO |
 | Media UI | GATED — phases 12–13 stable first |
 
 ## PREVIOUS WORK — daily-use overhaul (brief of 2026-11-17)
@@ -1356,6 +1357,34 @@ What is left, and **Phase 11 stays open until it is done**:
   verified against the live API (HTTP 200, search returns results).
 
 ## TEST RESULTS
+
+### CalDef 2.0 phase 3 — live workout, Training home, library, 2026-12-05 (Claude Code)
+
+On `caldef-2`, against the development database (fixture account), in a
+production build (`next start`) and Chrome at 360, 390 and 1280 px, light
+and dark:
+
+- Start a workout → set 1 ready with the plan as the suggestion ("Complete
+  set 1 · 100 kg × 5") → rest arc → Skip rest → set 2 ready.
+- A real refusal: 3000 kg typed (the client then allowed 4500; the server
+  caps 2000) → "Not saved" row, banner, no dock; "Edit and retry" → back
+  to the set with its figures; "102,5" typed (comma) saved. The client
+  limit now matches the server's, so this is flagged in the field.
+- Offline (browser offline) → Complete → the set shows "Waiting to sync"
+  (hatched amber) and the rest starts; back online → "All sets saved".
+- A saved set opened and corrected in place; "Done correcting".
+- Back → the capsule shows the set the workout is at (the shell re-reads
+  its facts once on leaving the session; before the fix it showed the
+  state from before the session was opened).
+- (i) → the exercise page with "Back to set N" and "Already in this
+  workout · open it".
+- Menu → Finish workout → "9 sets are not done… left out" → finished →
+  the history summary.
+- Training home with and without a workout running; library default,
+  "developpe couche" (alias shown), no result; no horizontal scroll at 360.
+
+`npm run test` 1128 passed (103 files); typecheck, lint and build pass.
+
 
 ### Data-integrity fixes before CalDef 2.0, 2026-11-19 (Claude Code)
 
