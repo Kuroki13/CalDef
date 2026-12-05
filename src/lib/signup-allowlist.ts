@@ -12,6 +12,10 @@
  * door. Existing accounts are unaffected — this gates signup only, never
  * sign-in.
  *
+ * The single entry `*` opens signup to every address. The owner opened
+ * production this way on 2026-12-05 (PRODUCT_SPEC amendment of that date).
+ * It has to be written out on purpose; no typo or empty value produces it.
+ *
  * Pure and client-safe on purpose, so it can be tested without a database
  * and without the environment. Reading the variable and enforcing the answer
  * both happen server-side; see `app/auth/actions.ts`.
@@ -29,6 +33,9 @@ export function normaliseAddress(value: string): string {
   return value.trim().toLowerCase();
 }
 
+/** The allowlist entry that admits every address. */
+export const EVERYONE = "*";
+
 /** Parses the environment variable into the set it names. */
 export function parseAllowlist(raw: string | null | undefined): Set<string> {
   if (!raw) return new Set();
@@ -40,7 +47,10 @@ export function parseAllowlist(raw: string | null | undefined): Set<string> {
       // A stray comma or a trailing newline is not an address, and an entry
       // with no `@` cannot match one either — dropping both keeps a typo in
       // the variable from becoming a silent hole.
-      .filter((entry) => entry.length > 0 && entry.includes("@")),
+      .filter(
+        (entry) =>
+          entry === EVERYONE || (entry.length > 0 && entry.includes("@")),
+      ),
   );
 }
 
@@ -49,7 +59,7 @@ export function isSignupAllowed(
   email: string,
   allowlist: ReadonlySet<string>,
 ): boolean {
-  return allowlist.has(normaliseAddress(email));
+  return allowlist.has(EVERYONE) || allowlist.has(normaliseAddress(email));
 }
 
 /**

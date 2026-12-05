@@ -7,7 +7,7 @@ true.
 A feature belongs under DONE only if it was **tested and verified**, not
 merely written. "It compiles" is not done.
 
-Last updated: 2026-11-17
+Last updated: 2026-12-05
 
 ---
 
@@ -1018,8 +1018,17 @@ What is left, and **Phase 11 stays open until it is done**:
   food, logged it, retired it, saw it leave the library and appear under
   the toggle with its retirement date, restored it, and watched it come
   back to both the library and search with its usage count intact.
-- **Signup is closed, in two places, and both have to be undone to open
-  it.** As of 2026-09-07 `SIGNUP_ALLOWLIST` is unset in production, which
+- **Signup is OPEN on production since 2026-12-05** (owner's decision,
+  PRODUCT_SPEC §17): `SIGNUP_ALLOWLIST=*` in Vercel production and
+  `disable_signup=false` on `CalDef-prod`. Consequences now live: the rate
+  limiter's "when this changes" condition below is met — the Gemini bucket
+  is per instance and cannot bound the shared daily quota, so a heavy user
+  can exhaust AI for everyone (a refusal, never a bill). No password
+  recovery exists yet, which matters more with more users. To close again:
+  unset the variable and redeploy, and set `disable_signup` back to true.
+  History of the closed state follows.
+- ~~**Signup is closed, in two places, and both have to be undone to open
+  it.**~~ As of 2026-09-07 `SIGNUP_ALLOWLIST` is unset in production, which
   means nobody, and `disable_signup` is `true` on the Supabase project,
   which closes `/auth/v1/signup` to the publishable key as well. To let an
   address in: add it to the Vercel variable **and redeploy** — Next inlines

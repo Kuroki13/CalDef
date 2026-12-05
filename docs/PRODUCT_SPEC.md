@@ -963,3 +963,16 @@ opening the tab**.
   28-day rate, the distance to the goal, and the chart. Readings and trend
   are told apart by shape. Recording a weigh-in is a button.
 - **Appearance**: light, dark, or follow the phone, chosen per device.
+
+---
+
+## 17. Who may create an account
+
+**Amendment by the account owner, 2026-12-05.** Signup on production is
+open to anyone. The owner asked for the block to be removed completely so
+that friends can create their own accounts. Every account is private to its
+holder (RLS, §2), and all accounts share the one free-tier Gemini key, whose
+quota can run out but cannot produce a bill. Closing signup again is a
+configuration change (`SIGNUP_ALLOWLIST` and the Supabase `disable_signup`
+setting), not a code change.
+

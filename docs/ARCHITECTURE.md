@@ -342,7 +342,9 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     that ships in the browser bundle. Either alone is insufficient: the
     action cannot see a request that never reaches it, and the project
     setting gives no message a user can read. Unset means nobody — the
-    direction this must fail in.
+    direction this must fail in. The single entry `*` admits everyone and
+    must be written on purpose; production has run that way, with
+    `disable_signup` off, since 2026-12-05 (PRODUCT_SPEC §17).
 
 14. **Anything replayed to the model goes back through the gate.**
     Thread memory carries earlier turns, and every one of them is
@@ -547,7 +549,7 @@ are encoded as test cases so the safety behaviour cannot silently drift.
 | `GEMINI_API_KEY` | server | Gemini Developer API, free tier |
 | `GEMINI_MODEL` | server | Optional. Overrides the pinned model; the default is chosen for its free-tier allowance |
 | `USDA_API_KEY` | server | FoodData Central |
-| `SIGNUP_ALLOWLIST` | server | Comma-separated addresses permitted to create an account. **Unset means nobody** |
+| `SIGNUP_ALLOWLIST` | server | Comma-separated addresses permitted to create an account, or `*` for everyone (production since 2026-12-05). **Unset means nobody** |
 
 Names only are mirrored in `.env.example`. Real values live in
 `.env.local`, which is gitignored. The service_role key is deliberately

@@ -13,8 +13,8 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
   const { next, error } = await searchParams;
-  // Signup is closed unless an address is named (ARCHITECTURE invariant
-  // 13). A link to a form that can only refuse is not offered. There is no
+  // Signup is closed unless an address — or `*`, everyone — is named
+  // (ARCHITECTURE invariant 13). A link to a form that can only refuse is not offered. There is no
   // password recovery in the app yet, so no link to one is shown either.
   const signupOpen = parseAllowlist(SIGNUP_ALLOWLIST).size > 0;
 

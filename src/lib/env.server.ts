@@ -23,5 +23,6 @@ export const hasUsdaKey = () => USDA_API_KEY !== null;
  * one. Signup with no allowlist admits nobody, because a deployed personal
  * app with open signup hands strangers the owner's Gemini quota. Read
  * through `lib/signup-allowlist.ts`, which holds the parsing and the rule.
+ * The value `*` opens signup to everyone (production since 2026-12-05).
  */
 export const SIGNUP_ALLOWLIST = process.env.SIGNUP_ALLOWLIST?.trim() || null;
