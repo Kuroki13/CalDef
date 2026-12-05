@@ -1026,6 +1026,14 @@ What is left, and **Phase 11 stays open until it is done**:
   can exhaust AI for everyone (a refusal, never a bill). No password
   recovery exists yet, which matters more with more users. To close again:
   unset the variable and redeploy, and set `disable_signup` back to true.
+  Verified 2026-12-05 on production (`8cfbf80`, deployment
+  `dpl_5Ybo3txY…` READY): `/signup` renders the form, `/login` links to
+  it, and a probe signup (`caldef.open-signup.probe@example.com`) returned
+  a session with a profile row; that one account was then deleted by exact
+  address (users 4 → 5 → 4). The same day `CalDef-prod` was restored from
+  the free-plan inactivity pause (restore requested via the Management API;
+  ACTIVE_HEALTHY within a minute). Tests 1102/1102, typecheck, lint, build
+  all pass.
   History of the closed state follows.
 - ~~**Signup is closed, in two places, and both have to be undone to open
   it.**~~ As of 2026-09-07 `SIGNUP_ALLOWLIST` is unset in production, which
