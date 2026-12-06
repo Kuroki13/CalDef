@@ -214,69 +214,6 @@ export function MacroRemainder({
 }
 
 /**
- * The diary's version: one band of figures, so the meals come next. What
- * the day's calories are against the target, the three macros, and how much
- * of it is estimated — the questions a diary answers, in two lines.
- */
-export function CompactBudget({
-  consumed,
-  target,
-  label,
-  macros,
-  estimatedPct,
-}: MacroFigures & {
-  label: string;
-  macros: { protein: MacroFigures; carbs: MacroFigures; fat: MacroFigures };
-  /** Share of the day's calories that are estimates, 0–100; null when none. */
-  estimatedPct: number | null;
-}) {
-  const left = Math.round(target - consumed);
-  const state = budgetState(consumed, target);
-  return (
-    <div>
-      <div className="flex items-end justify-between gap-3">
-        <p className="flex items-baseline gap-2">
-          <span className="figure text-5xl">{Math.abs(left)}</span>
-          <span className="text-slab-muted text-sm">
-            {state === "over" ? "kcal over" : state === "reached" ? "kcal left · target reached" : "kcal left"}
-          </span>
-        </p>
-        <p className="text-slab-muted pb-1 text-right text-xs leading-tight tabular-nums">
-          <span className="text-slab-foreground font-semibold">{Math.round(consumed)}</span> /{" "}
-          {Math.round(target)} kcal
-          <br />
-          {label}
-        </p>
-      </div>
-      <CalorieBar consumed={consumed} target={target} className="mt-3 h-2" />
-      <dl className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs tabular-nums">
-        {(
-          [
-            ["Protein", macros.protein, "P"],
-            ["Carbs", macros.carbs, "C"],
-            ["Fat", macros.fat, "F"],
-          ] as const
-        ).map(([name, figures]) => (
-          <div key={name} className="flex items-baseline gap-1">
-            <dt className="text-slab-muted">{name}</dt>
-            <dd>
-              <span className="figure text-lg">{Math.round(figures.consumed)}</span>
-              <span className="text-slab-muted">/{Math.round(figures.target)} g</span>
-            </dd>
-          </div>
-        ))}
-        {estimatedPct !== null ? (
-          <div className="text-slab-muted ml-auto">
-            <dt className="sr-only">Estimated</dt>
-            <dd>{estimatedPct}% estimated</dd>
-          </div>
-        ) : null}
-      </dl>
-    </div>
-  );
-}
-
-/**
  * Today's balance card (CalDef 2.0 V3): what has been eaten, large, and
  * what is left — or how far over — beside it, then the bar with the target
  * marked on it. The three budget states keep their own words, the over
@@ -287,7 +224,13 @@ export function TodayEnergy({
   target,
   mealsLogged,
   mealCount,
-}: MacroFigures & { mealsLogged: number; mealCount: number }) {
+  eyebrow = "Energy today",
+}: MacroFigures & {
+  mealsLogged: number;
+  mealCount: number;
+  /** "Energy today" on Today; the diary names the day it shows. */
+  eyebrow?: string;
+}) {
   const left = Math.round(target - consumed);
   const state = budgetState(consumed, target);
 
@@ -295,7 +238,7 @@ export function TodayEnergy({
     <div>
       <div className="flex items-end justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">Energy today</p>
+          <p className="eyebrow">{eyebrow}</p>
           <p className="mt-1.5 flex items-baseline gap-2">
             <span className="figure text-[3.5rem] font-extralight tracking-[-0.045em]">
               {Math.round(consumed)}
@@ -359,3 +302,46 @@ export function TodayProtein({ consumed, target }: MacroFigures) {
   );
 }
 
+
+/**
+ * The diary's three macros (CalDef 2.0 V3): each eaten "of" its target in
+ * grams, with a short bar — protein's in the action colour, because it is
+ * the floor a day on a cut is judged by; carbs and fat neutral.
+ */
+export function DayMacros({
+  protein,
+  carbs,
+  fat,
+}: {
+  protein: MacroFigures;
+  carbs: MacroFigures;
+  fat: MacroFigures;
+}) {
+  return (
+    <dl className="grid grid-cols-3 gap-3">
+      {(
+        [
+          ["Protein", protein, "volt"],
+          ["Carbs", carbs, "plain"],
+          ["Fat", fat, "plain"],
+        ] as const
+      ).map(([name, figures, tone]) => (
+        <div key={name} className="min-w-0">
+          <dt className="eyebrow">{name}</dt>
+          <dd className="mt-1 whitespace-nowrap tabular-nums">
+            <span className="text-[0.9375rem] font-semibold">{Math.round(figures.consumed)}</span>
+            <span className="text-slab-muted text-[0.8125rem]"> / {Math.round(figures.target)} g</span>
+          </dd>
+          <dd>
+            <SlabBar
+              value={pct(figures.consumed, figures.target)}
+              tone={tone}
+              className="mt-1.5 h-1"
+              label={`${name} eaten against the target`}
+            />
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}

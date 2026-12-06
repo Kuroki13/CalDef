@@ -15,7 +15,9 @@ import { Spinner } from "@/components/pending-button";
 import { LinkPending } from "@/components/pending-nav";
 import { addDays, formatLongDate } from "@/lib/dates";
 
-const ROUND = "flex size-11 shrink-0 items-center justify-center rounded-full bg-white/10 hover:bg-white/20";
+// On the page (CalDef 2.0 V3): round buttons and a date pill on the surface.
+const ROUND =
+  "bg-card flex size-11 shrink-0 items-center justify-center rounded-full shadow-[0_1px_2px_rgb(22_18_30/0.06)] dark:shadow-none dark:ring-1 dark:ring-white/[0.06]";
 
 export function DayNav({ date, today }: { date: string; today: string }) {
   const router = useRouter();
@@ -31,10 +33,10 @@ export function DayNav({ date, today }: { date: string; today: string }) {
         </LinkPending>
       </Link>
 
-      <label className="relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-(--focus) hover:bg-white/10">
-        {pending ? <Spinner className="size-4" /> : <CalendarDays className="text-slab-muted size-4 shrink-0" aria-hidden />}
-        <span className="display truncate text-2xl">{formatLongDate(date)}</span>
-        {label ? <span className="text-slab-muted text-sm">{label}</span> : null}
+      <label className="bg-muted relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-[0.875rem] px-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-(--focus)">
+        {pending ? <Spinner className="size-4" /> : <CalendarDays className="text-muted-foreground size-4 shrink-0" aria-hidden />}
+        <span className="truncate text-[0.9375rem] font-semibold">{formatLongDate(date)}</span>
+        {label ? <span className="text-muted-foreground shrink-0 text-sm">· {label}</span> : null}
         <input
           type="date"
           aria-label="Choose a day"
@@ -63,7 +65,7 @@ export function DayNav({ date, today }: { date: string; today: string }) {
           </LinkPending>
         </Link>
       ) : (
-        <span aria-hidden className={`${ROUND} pointer-events-none bg-transparent opacity-25`}>
+        <span aria-hidden className={`${ROUND} pointer-events-none opacity-40`}>
           <ChevronRight className="size-5" />
         </span>
       )}
@@ -76,7 +78,7 @@ export function BackToToday() {
   return (
     <Link
       href="/diary"
-      className="flex min-h-11 items-center rounded-full bg-white/10 px-4 text-sm font-semibold hover:bg-white/20"
+      className="text-volt flex min-h-10 items-center rounded-full px-2 text-sm font-semibold"
     >
       <LinkPending>Back to today</LinkPending>
     </Link>

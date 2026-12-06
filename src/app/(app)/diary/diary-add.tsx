@@ -118,25 +118,30 @@ export function DiaryAdd({
   );
 }
 
-/** The "+" on a meal: opens the tool on that meal and the day on screen. */
+/** The "+ Add" on a meal: opens the tool on that meal and the day on screen. */
 export function AddToMeal({ mealId, mealName }: { mealId: number; mealName: string }) {
   const open = useContext(AddContext);
   return (
     <Button
       type="button"
-      variant="outline"
-      size="icon"
-      className="bg-card size-11 shrink-0 rounded-full"
+      variant="secondary"
+      className="bg-volt-soft text-volt hover:bg-volt-soft/80 min-h-10 shrink-0 gap-1 rounded-full px-3.5"
       aria-label={`Add food to ${mealName}`}
       onClick={() => open(mealId)}
     >
-      <Plus className="size-5" aria-hidden />
+      <Plus className="size-4" aria-hidden /> Add
     </Button>
   );
 }
 
 /** The general "Add food": the meal the hour suggests, changeable at once. */
-export function AddFoodButton({ className }: { className?: string }) {
+export function AddFoodButton({
+  className,
+  children = "Add food",
+}: {
+  className?: string;
+  children?: React.ReactNode;
+}) {
   const open = useContext(AddContext);
   return (
     <Button
@@ -146,7 +151,7 @@ export function AddFoodButton({ className }: { className?: string }) {
       className={cn("rounded-full px-5", className)}
       onClick={() => open()}
     >
-      <Plus aria-hidden /> Add food
+      <Plus aria-hidden /> {children}
     </Button>
   );
 }

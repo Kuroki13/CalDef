@@ -57,8 +57,9 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 | Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (`a1b5db6`) — awaiting the owner's review on the preview |
 | Phase 2 — shell, navigation, capsule, Today | DONE on `caldef-2` 2026-12-05 — awaiting the owner's review on the preview. L1 top bar (light/near-black, `default` status bar, per-theme `themeColor` + sync to the app's chosen theme), "More" grid sheet (6 tiles), solid tab bar (purple + heavier stroke + top mark, 12 px labels, hidden while a field has the keyboard), session capsule as the tab bar's first row (training / resting countdown / "N sets waiting to sync" amber; desktop docked bottom right), `Slab` as an inset Midnight card, Today per V3 (balance card, workout card, meals as full rows with "Add", three thumb tiles incl. weigh-in sheet). Seen in a browser on development at 360/390/1280, light and dark, with a real session (training and resting states) and a simulated unsent queue (waiting state). Tests 1111, typecheck, lint, build pass. Not seen on an iPhone |
 | Phase 3 — live session, training home, library (no media) | DONE on `caldef-2` 2026-12-05 (`534d42f`, `7bb195f`) — awaiting the owner's review on the preview. Live workout full screen (no top bar, no tab bar) in explicit states — set ready / saving / resting / refused / all done (`lib/training/session-flow.ts`) — one primary action ("Complete set N · 80 kg × 6", locked while saving; "Skip rest" while resting, no Complete then), set rows with state word + shape (Saved, Saving, Waiting to sync, Not saved, Now, Planned), steppers whose figure is a typed field, "Reuse" last time, saved sets corrected in place, rest arc, Finish only once nothing waits (and "Finish workout" in the menu, with what is left out said first). Exercise page: "Back to set N", "Already in this workout". Training home per V3 (one "now" card, week on a light card, three shortcuts). Library: chips with counts, "Your lifts", matched alias shown, monogram plates. Seen in a browser on development (real refusal, real offline/online, finish) at 360/390/1280, light and dark. Not seen on an iPhone. V3's "Latest record" card on the Training home is not built (an honest all-time record needs every session read) |
-| Phase 4 — Nutrition (usuals first, edit sheet, pips) | NEXT — retry tokens for the remaining paths first, separately |
-| Phases 5–8 | TODO |
+| Retry tokens for the remaining paths (Quick Add, recipes, saved meals, AI review) | DONE before phase 4 — `fabb256` ("Every food-add path written once, whole"), invariant 27; nothing left to do when phase 4 started |
+| Phase 4 — Nutrition (usuals first, edit sheet, pips) | DONE on `caldef-2` 2026-12-06 — awaiting the owner's review on the preview. Nutrition page per V3: title, day nav on the page (round buttons, date pill, "Back to today"), Midnight balance card (eaten of target, left/over, target mark, meals logged, three macros "of target g" with bars, estimated share), meals with "· N kcal" and a "+ Add" chip. Rows: name, **pips** (exact 3 / strong 2 / estimated 1 / rough 0, said in words to a screen reader), portion and protein, kcal column. A tap opens the **edit sheet**: meal and day, food, pips with the level in words and why, amount first (stepper, typed, comma accepted, live kcal and protein in proportion), "Save · N kcal", then Log again / In words / Star / Remove (Remove now asks once). **Usuals first**: an empty meal is a dashed "Not logged yet" card offering the saved meal set for that meal ("Usual: …") and "Same as yesterday"; both open a confirmation sheet (amounts adjustable, 0 leaves a food out, total, nothing written until "Add this meal · N kcal"), one operation key. A past day with nothing logged says "unknown, not zero". Seen in a browser on development at 360/390/1280, light and dark, with a real save, a real usual meal added, and a real offline add retried online (written once). Not seen on an iPhone. The add tool's own screens (search, amount, review) are unchanged in this phase |
+| Phases 5–8 | TODO — 5 is Progress and secondary screens |
 | Media UI | GATED — phases 12–13 stable first |
 
 ## PREVIOUS WORK — daily-use overhaul (brief of 2026-11-17)
@@ -1357,6 +1358,30 @@ What is left, and **Phase 11 stays open until it is done**:
   verified against the live API (HTTP 200, search returns results).
 
 ## TEST RESULTS
+
+### CalDef 2.0 phase 4 — Nutrition, 2026-12-06 (Claude Code)
+
+On `caldef-2`, against the development database (fixture account, plus
+`.vercel/caldef-ops/nutrition-fixture.mjs`: today's dinner emptied,
+yesterday's breakfast and dinner with a Quick Add, a saved meal set for
+dinner), in a production build (`next start`) and Chrome at 360, 390 and
+1280 px, light and dark:
+
+- A row opened → sheet "Breakfast · Sun 6 Dec", "Strong data", 180 g;
+  Save disabled while unchanged; + + → 200 g, preview 215 kcal → "Save · 215
+  kcal" → sheet closed, toast, row 215 kcal, balance 617 → 639.
+- Dinner empty → "Usual: Chicken & rice bowl" and "Same as yesterday" →
+  usual sheet; one food set to 0 ("Left out", "Add 2 foods · 93 kcal") →
+  added: two rows, 93 kcal. **Defect found and fixed:** the sheet then
+  slid onto "Same as yesterday" (the list changed under an index, and the
+  sheet moved in the tree); it now keeps the suggestion itself, stays in
+  one place, and closes as the answer arrives (regression test added).
+- Offline → "Add this meal" → "No connection — this may not have been
+  added…", "Try again"; online → Try again → three rows, not six.
+- A past day with nothing logged → "Nothing logged on Tue 1 Dec… unknown,
+  not zero"; meals still offer the usual. No horizontal scroll at 360.
+
+`npm run test` 1143 passed (105 files); typecheck, lint and build pass.
 
 ### CalDef 2.0 phase 3 — live workout, Training home, library, 2026-12-05 (Claude Code)
 

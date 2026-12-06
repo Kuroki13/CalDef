@@ -79,7 +79,9 @@ src/
     (app)/             authenticated shell
       dashboard/       home: countdown, today, phase card
       diary/           daily food log; diary-add.tsx (the add sheet),
-                       day-nav.tsx (date picker)
+                       day-nav.tsx (date picker), entry-row.tsx (a row
+                       and its edit sheet), meal-suggestion.tsx (an
+                       empty meal's usuals and their confirmation sheet)
       weight/          weigh-ins and trend
       phase/           2-Month Cut mode
       recipes/         recipes and saved meals
@@ -151,7 +153,10 @@ src/
     nutrition/         units.ts · macros.ts · totals.ts
                        typical-portion.ts (your usual amount, suggested only)
                        confidence.ts (exact / strong / estimated / rough —
-                       where a figure came from, never a change to it)
+                       where a figure came from, never a change to it;
+                       shown as pips, components/confidence-pips.tsx)
+                       amount-step.ts (− / + and typed amounts in the
+                       nutrition sheets; previews scale the logged figure)
     tdee/              constants.ts · bmr.ts · trend.ts · adaptive.ts
                        feasibility.ts · milestones.ts
     rate-limit.ts
@@ -453,7 +458,11 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     different contents, or a different number of rows, is refused and writes
     nothing; a meal is never half in the diary. Covered: the add tool,
     favourites, Quick Add, recipes, saved meals, AI review, log again / copy
-    a meal, and restaurant parts. A failure computing any one row writes
+    a meal, restaurant parts, and the diary's meal sheet ("Usual: …" /
+    "Same as yesterday", `diary/meal-suggestion.tsx`, which posts to the
+    saved-meal and repeat actions and closes as the answer arrives, keeping
+    the suggestion itself rather than its place in a list that changes once
+    the meal is added). A failure computing any one row writes
     none of them and names it. Tested: `food-log.test.ts`,
     `supabase/tests/food_log_operations.sql`, and a browser replay of each
     form's real request (IMPLEMENTATION_STATUS, TEST RESULTS).
