@@ -71,6 +71,15 @@ export function startOfIsoWeek(date: IsoDate): IsoDate {
   return addDays(date, -offset);
 }
 
+/** The ISO 8601 week number (1–53): the week that holds the date's Thursday. */
+export function isoWeekNumber(date: IsoDate): number {
+  const [y, m, d] = date.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const thursday = new Date(dt.getTime() + (3 - ((dt.getUTCDay() + 6) % 7)) * 86_400_000);
+  const yearStart = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  return 1 + Math.floor((thursday.getTime() - yearStart) / (7 * 86_400_000));
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",

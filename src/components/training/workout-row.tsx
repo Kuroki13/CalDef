@@ -117,7 +117,7 @@ export function WorkoutRow({
   return (
     <li className="flex items-center gap-2 py-3">
       <Link href={`/training/templates/${template.id}`} className="min-w-0 flex-1 py-1">
-        <span className="display block truncate text-2xl">{template.name}</span>
+        <span className="block truncate text-[1.0625rem] font-semibold">{template.name}</span>
         <span className="text-muted-foreground block truncate text-sm">
           {template.items.length} {template.items.length === 1 ? "exercise" : "exercises"}
           {muscles.length > 0 ? ` · ${muscles.join(", ")}` : ""}
@@ -125,7 +125,12 @@ export function WorkoutRow({
       </Link>
 
       {canStart ? (
-        <StartWorkoutButton templateId={template.id} scheduleId={plannedTodayId} className="rounded-full px-5">
+        <StartWorkoutButton
+          templateId={template.id}
+          scheduleId={plannedTodayId}
+          variant="secondary"
+          className="text-volt rounded-full px-4 font-semibold"
+        >
           Start
         </StartWorkoutButton>
       ) : null}

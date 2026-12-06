@@ -41,6 +41,10 @@ export type QueueState = {
   pending: number;
   /** The last refusal, until the next successful save. */
   error: string | null;
+  /** Keys still waiting or in flight, oldest first — what is not stored yet. */
+  waiting: string[];
+  /** The key the last refusal was for, alongside `error`. */
+  refused: string | null;
 };
 
 export class SaveQueue<T> {
@@ -49,6 +53,7 @@ export class SaveQueue<T> {
   private inFlight: string | null = null;
   private failed = false;
   private error: string | null = null;
+  private refusedKey: string | null = null;
   private idle: (() => void)[] = [];
 
   constructor(
@@ -65,6 +70,8 @@ export class SaveQueue<T> {
       status: pending === 0 ? "saved" : this.failed ? "unsaved" : "saving",
       pending,
       error: this.error,
+      waiting: this.inFlight !== null ? [this.inFlight, ...this.order] : [...this.order],
+      refused: this.refusedKey,
     };
   }
 
@@ -85,6 +92,16 @@ export class SaveQueue<T> {
       }
     }
     this.persist();
+    this.emit();
+  }
+
+  /**
+   * Forgets the last refusal once it has been dealt with (the set edited
+   * again, or undone). Nothing is sent.
+   */
+  dismissRefusal(): void {
+    this.error = null;
+    this.refusedKey = null;
     this.emit();
   }
 
@@ -128,6 +145,7 @@ export class SaveQueue<T> {
 
       if (result.ok) {
         this.error = null;
+        this.refusedKey = null;
       } else if (result.retry) {
         // Put it back at the front — unless something newer for the same
         // key arrived meanwhile, which is the one to send instead.
@@ -142,6 +160,7 @@ export class SaveQueue<T> {
         return;
       } else {
         this.error = result.error;
+        this.refusedKey = key;
       }
       this.persist();
       this.emit();

@@ -11,7 +11,7 @@
 
 import { Monitor, Moon, Sun } from "lucide-react";
 import { ThemeProvider as NextThemes, useTheme } from "next-themes";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { cn } from "@/lib/utils";
 
@@ -24,9 +24,33 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       disableTransitionOnChange
       storageKey="caldef.theme"
     >
+      <ThemeColorSync />
       {children}
     </NextThemes>
   );
+}
+
+/** The top bar's colour in each theme — the same pair as the root layout's `themeColor`. */
+const TOP_BAR = { light: "#FFFFFF", dark: "#0C0A12" } as const;
+
+/**
+ * Keeps the browser's top colour on the theme the APP is in. The root
+ * layout's `themeColor` follows the phone's setting through media queries;
+ * someone who chose Dark here on a phone set to Light would otherwise get a
+ * white status bar over a dark top bar. Once the theme is known, every
+ * theme-color tag carries the chosen theme's colour, so whichever one iOS
+ * reads is right. This is the status-bar lab's variant D; the owner's iPhone
+ * test (2026-12-05) found no readability problem with any variant.
+ */
+function ThemeColorSync() {
+  const { resolvedTheme } = useTheme();
+  useEffect(() => {
+    if (resolvedTheme !== "light" && resolvedTheme !== "dark") return;
+    for (const tag of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+      tag.content = TOP_BAR[resolvedTheme];
+    }
+  }, [resolvedTheme]);
+  return null;
 }
 
 const OPTIONS = [

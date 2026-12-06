@@ -1,26 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 
 import { ServiceWorker } from "@/components/service-worker";
 import { ThemeProvider } from "@/components/theme";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
+/**
+ * One family for everything (CalDef 2.0): Geist for text, titles and
+ * figures — figures in its light weights with tabular numerals. A variable
+ * font, self-hosted by next/font, no request to Google at runtime. It
+ * replaces Barlow Condensed, the old display face.
+ */
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
-});
-
-/**
- * The display face: figures and titles. Condensed, so a four-digit calorie
- * count can be very large and still fit a phone, which is the whole idea
- * of the "scoreboard" (spec §16.1). Three weights, Latin only — about
- * 60 KB, self-hosted by next/font, no request to Google at runtime.
- */
-const display = Barlow_Condensed({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
 });
 
 const geistMono = Geist_Mono({
@@ -48,7 +42,9 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "CalDef",
-    statusBarStyle: "black-translucent",
+    // L1 "open porcelain" (DESIGN_DIRECTION §6, decided 2026-12-05): iOS
+    // draws a dark clock on the light top bar and a light one in dark mode.
+    statusBarStyle: "default",
   },
   icons: {
     icon: [{ url: "/icon.png", sizes: "64x64", type: "image/png" }],
@@ -75,9 +71,14 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f1216",
-  // Extends the app under the notch and the home indicator, which is what
-  // `black-translucent` above assumes.
+  // The colour of the top bar in each theme (`AppTopBar`): white in light
+  // mode, the page's near-black in dark. iOS paints the status bar with it.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FFFFFF" },
+    { media: "(prefers-color-scheme: dark)", color: "#0C0A12" },
+  ],
+  // Lets the page reach under the home indicator; `pb-safe` keeps the tab
+  // bar's labels above it.
   viewportFit: "cover",
   width: "device-width",
   initialScale: 1,
@@ -89,7 +90,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       // next-themes sets the theme class before React wakes up.
       suppressHydrationWarning
-      className={`${geistSans.variable} ${geistMono.variable} ${display.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <ThemeProvider>

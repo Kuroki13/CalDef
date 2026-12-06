@@ -1,16 +1,23 @@
-import { ArrowRight, CalendarDays, Dumbbell, Play, Plus } from "lucide-react";
+import { ArrowRight, CalendarDays, Dumbbell, ListTree, Play, Plus, Zap } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { EmptyState, SectionTitle, Slab } from "@/components/page-header";
+import { EmptyState, PageHeader, SectionTitle } from "@/components/page-header";
 import { PlanRow } from "@/components/training/plan-row";
 import { StartWorkoutButton } from "@/components/training/start-button";
 import { WeekStrip } from "@/components/training/week-strip";
 import { WorkoutRow } from "@/components/training/workout-row";
 import { Button } from "@/components/ui/button";
-import { addDays, formatLongDate, startOfIsoWeek, todayInTimeZone } from "@/lib/dates";
+import {
+  addDays,
+  formatLongDate,
+  isoWeekNumber,
+  startOfIsoWeek,
+  todayInTimeZone,
+} from "@/lib/dates";
 import { getAccountSetup } from "@/lib/profile";
 import { weekOf } from "@/lib/training/calendar";
+import { capsuleView, toCapsuleSession } from "@/lib/training/capsule";
 import { openPlans } from "@/lib/training/plans";
 import {
   getActiveSession,
@@ -20,26 +27,25 @@ import {
   listSessionSummaries,
   listTemplates,
 } from "@/lib/training/store";
-import type { WorkoutTemplate } from "@/lib/training/types";
+import { MUSCLE_LABEL, type WorkoutTemplate } from "@/lib/training/types";
 import { dayOf, summaryLineOf } from "@/lib/training/view";
 
 export const metadata: Metadata = { title: "Training · CalDef" };
 
 /**
- * The training home: the session first, the statistics after.
+ * The training home (CalDef 2.0, V3): the workout first, then the week,
+ * the shortcuts and the lists.
  *
- * The slab answers "what do I do now?" with one dominant action, chosen by
- * the state of the account:
+ * The first card answers "what do I do now?" with one dominant action,
+ * chosen by the state of the account:
  *
- *   a session is running      Resume it — its name, sets done, its clock
- *   a workout is planned today Start it
- *   workouts exist            the list is the choice; Free session beside it
- *   nothing yet               Create my first workout; Free session and the
- *                             exercise library next to it
+ *   a workout is running       Resume it — where it is, sets done
+ *   a workout is planned today Start it — what it holds
+ *   workouts exist             the list below is the choice
+ *   nothing yet                Create my first workout
  *
- * The week is a thin strip under that, and says nothing when there is
- * nothing to say. Exercises and history sit with the actions, not at the
- * bottom of the page.
+ * Then the week, three shortcuts (Exercises, History, a free workout) and
+ * the plans, workouts and recent sessions.
  */
 export default async function TrainingPage() {
   const { profile } = await getAccountSetup();
@@ -92,101 +98,147 @@ export default async function TrainingPage() {
   const setsTotal = active ? active.exercises.reduce((n, e) => n + e.sets.length, 0) : 0;
   const plannedThisWeek = week.reduce((n, day) => n + day.planned.length, 0);
 
+  // Where the workout is, as the server knows it (no rest: the title does
+  // not depend on the clock, so its start time stands in for "now").
+  const where = active
+    ? capsuleView({ session: toCapsuleSession(active), unsent: [], rest: null, now: Date.parse(active.startedAt) })
+    : null;
+  const plannedTemplate = plannedToday
+    ? (templates.find((t) => t.id === plannedToday.templateId) ?? null)
+    : null;
+  const doneThisWeek = sessionsThisWeek;
+
   return (
     <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
-      <div className="lg:sticky lg:top-0 lg:col-span-5">
-        <Slab size="strip">
-          <div className="flex items-baseline justify-between gap-3 pt-2">
-            <h1 className="display text-3xl">Training</h1>
-            <p className="text-slab-muted text-sm tabular-nums">
-              {sessionsThisWeek === 0
-                ? plannedThisWeek > 0
-                  ? `${plannedThisWeek} planned this week`
-                  : "Nothing yet this week"
-                : `${sessionsThisWeek} ${sessionsThisWeek === 1 ? "session" : "sessions"} this week`}
-            </p>
-          </div>
+      <div className="space-y-3 lg:sticky lg:top-0 lg:col-span-5">
+        <PageHeader eyebrow={`Week ${isoWeekNumber(today)}`} title="Training" />
 
-          {/* The one action of the screen, by state. */}
-          <div className="mt-4">
-            {active ? (
-              <Link
-                href="/training/session"
-                className="bg-volt text-volt-foreground flex min-h-[4.5rem] items-center gap-3 rounded-2xl px-5"
-              >
-                <Play className="size-6 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className="block text-lg leading-tight font-bold">Resume the session</span>
-                  <span className="block truncate text-sm opacity-75">
-                    {active.name} · {setsDone} of {setsTotal} sets done
-                  </span>
-                </span>
-              </Link>
-            ) : plannedToday ? (
-              <div className="space-y-1">
-                <p className="eyebrow">Planned today</p>
+        {/* The one action of the screen, by state. */}
+        <section className="bg-card rounded-3xl p-4" aria-labelledby="training-now">
+          {active && where ? (
+            <>
+              <p className="eyebrow text-volt">Workout in progress</p>
+              <h2 id="training-now" className="mt-0.5 truncate text-[1.375rem] font-semibold tracking-[-0.02em]">
+                {active.name}
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                {where.mode === "all-done" ? "Every planned set is logged" : where.title} · {setsDone} of{" "}
+                {setsTotal} sets
+              </p>
+              <Button asChild variant="volt" size="lg" className="mt-3.5 h-[3.25rem] w-full rounded-2xl text-base">
+                <Link href="/training/session">
+                  <Play aria-hidden /> Resume workout
+                </Link>
+              </Button>
+            </>
+          ) : plannedToday ? (
+            <>
+              <p className="eyebrow text-volt">Planned today</p>
+              <h2 id="training-now" className="mt-0.5 truncate text-[1.375rem] font-semibold tracking-[-0.02em]">
+                {plannedToday.name}
+              </h2>
+              {plannedTemplate ? (
+                <p className="text-muted-foreground text-sm">
+                  {plannedTemplate.items.length}{" "}
+                  {plannedTemplate.items.length === 1 ? "exercise" : "exercises"}
+                  {plannedTemplate.muscles.length > 0
+                    ? ` · ${plannedTemplate.muscles.slice(0, 3).map((m) => MUSCLE_LABEL[m]).join(", ")}`
+                    : ""}
+                </p>
+              ) : null}
+              <div className="mt-3.5 [&>span]:flex">
                 <StartWorkoutButton
                   templateId={plannedToday.templateId}
                   scheduleId={plannedToday.id}
                   variant="volt"
                   size="lg"
-                  className="min-h-[4.25rem] w-full justify-start rounded-2xl px-5 text-lg"
+                  className="h-[3.25rem] w-full rounded-2xl text-base"
                 >
                   Start {plannedToday.name}
                 </StartWorkoutButton>
               </div>
-            ) : templates.length === 0 ? (
-              <Button asChild variant="volt" size="lg" className="min-h-[4.25rem] w-full justify-start rounded-2xl px-5 text-lg">
+            </>
+          ) : templates.length === 0 ? (
+            <>
+              <p className="eyebrow">Get started</p>
+              <h2 id="training-now" className="mt-0.5 text-[1.375rem] font-semibold tracking-[-0.02em]">
+                Your first workout
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                A list of exercises with their sets, reps and rest — &ldquo;Push A&rdquo;, &ldquo;Legs&rdquo;.
+              </p>
+              <Button asChild variant="volt" size="lg" className="mt-3.5 h-[3.25rem] w-full rounded-2xl text-base">
                 <Link href="/training/templates/new">
                   <Plus aria-hidden /> Create my first workout
                 </Link>
               </Button>
-            ) : (
-              <p className="text-slab-muted text-sm">
-                Pick a workout below, or start an empty session and add
+            </>
+          ) : (
+            <>
+              <p className="eyebrow">Nothing planned today</p>
+              <h2 id="training-now" className="mt-0.5 text-[1.375rem] font-semibold tracking-[-0.02em]">
+                Ready when you are
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                Start one of your workouts below, or a free workout and add
                 exercises as you go.
               </p>
-            )}
-          </div>
+            </>
+          )}
+        </section>
 
-          {/* Secondary actions, together and near the main one. */}
-          <div className="mt-3 grid grid-cols-3 gap-2 text-sm font-semibold">
-            {active ? (
-              <span className="text-slab-muted col-span-1 flex min-h-11 items-center justify-center rounded-xl bg-white/5 px-2 text-center text-xs font-medium">
-                One session at a time
-              </span>
-            ) : (
-              <StartWorkoutButton
-                sessionName="Free session"
-                variant="ghost"
-                className="text-slab-foreground min-h-11 w-full rounded-xl bg-white/10 px-2 hover:bg-white/20 hover:text-slab-foreground"
-              >
-                Free
-              </StartWorkoutButton>
-            )}
-            <Link
-              href="/training/exercises"
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 hover:bg-white/20"
-            >
-              <Dumbbell className="size-4" aria-hidden /> Exercises
-            </Link>
-            <Link
-              href="/training/history"
-              className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-white/10 px-2 hover:bg-white/20"
-            >
-              <CalendarDays className="size-4" aria-hidden /> History
-            </Link>
-          </div>
-
-          {sessionsThisWeek > 0 || plannedThisWeek > 0 ? (
-            <div className="border-slab-line mt-4 border-t pt-3">
-              <WeekStrip week={week} />
+        {doneThisWeek > 0 || plannedThisWeek > 0 ? (
+          <section className="bg-card rounded-3xl px-3 pt-3.5 pb-2.5" aria-labelledby="week-heading">
+            <div className="flex items-baseline justify-between gap-3 px-1 pb-2">
+              <h2 id="week-heading" className="font-semibold">This week</h2>
+              <p className="text-muted-foreground text-[0.8125rem] tabular-nums">
+                {doneThisWeek} done · {plannedThisWeek} planned
+              </p>
             </div>
-          ) : null}
-        </Slab>
+            <WeekStrip week={week} />
+          </section>
+        ) : null}
+
+        {/* Shortcuts: what else is opened from here. */}
+        <div className="grid grid-cols-3 gap-2">
+          <Link
+            href="/training/exercises"
+            className="bg-card grid min-h-24 content-center justify-items-center gap-1 rounded-2xl px-1.5 py-3 text-center transition-transform active:scale-[0.97]"
+          >
+            <ListTree className="text-volt size-6" aria-hidden />
+            <span className="text-sm font-semibold">Exercises</span>
+            <span className="text-muted-foreground text-xs">library</span>
+          </Link>
+          <Link
+            href="/training/history"
+            className="bg-card grid min-h-24 content-center justify-items-center gap-1 rounded-2xl px-1.5 py-3 text-center transition-transform active:scale-[0.97]"
+          >
+            <CalendarDays className="text-volt size-6" aria-hidden />
+            <span className="text-sm font-semibold">History</span>
+            <span className="text-muted-foreground text-xs">& calendar</span>
+          </Link>
+          {active ? (
+            <span className="bg-card text-muted-foreground grid min-h-24 content-center justify-items-center gap-1 rounded-2xl px-1.5 py-3 text-center">
+              <Zap className="size-6 opacity-50" aria-hidden />
+              <span className="text-sm font-semibold">Free</span>
+              <span className="text-xs">one at a time</span>
+            </span>
+          ) : (
+            <div className="[&>span]:flex [&>span]:h-full">
+              <StartWorkoutButton
+                sessionName="Free workout"
+                variant="ghost"
+                className="bg-card hover:bg-card [&_svg]:text-volt flex h-full min-h-24 w-full flex-col items-center justify-center gap-1 rounded-2xl px-1.5 py-3 text-center whitespace-normal [&_svg:not([class*='size-'])]:size-6"
+              >
+                <span className="text-sm font-semibold">Free</span>
+                <span className="text-muted-foreground -mt-1 text-xs font-normal">workout</span>
+              </StartWorkoutButton>
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="mt-6 space-y-7 lg:col-span-7 lg:mt-10">
+      <div className="mt-7 space-y-7 lg:col-span-7 lg:mt-10">
         {upcoming.length > 0 ? (
           <section aria-labelledby="planned-heading">
             <SectionTitle id="planned-heading">Planned</SectionTitle>

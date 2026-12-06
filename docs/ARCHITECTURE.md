@@ -79,8 +79,11 @@ src/
     (app)/             authenticated shell
       dashboard/       home: countdown, today, phase card
       diary/           daily food log; diary-add.tsx (the add sheet),
-                       day-nav.tsx (date picker)
-      weight/          weigh-ins and trend
+                       day-nav.tsx (date picker), entry-row.tsx (a row
+                       and its edit sheet), meal-suggestion.tsx (an
+                       empty meal's usuals and their confirmation sheet)
+      weight/          Progress: Weight / Strength / Cut phase views
+                       (?view=), weigh-ins and trend
       phase/           2-Month Cut mode
       recipes/         recipes and saved meals
       training/        workouts, the live session, history, exercises
@@ -151,7 +154,10 @@ src/
     nutrition/         units.ts · macros.ts · totals.ts
                        typical-portion.ts (your usual amount, suggested only)
                        confidence.ts (exact / strong / estimated / rough —
-                       where a figure came from, never a change to it)
+                       where a figure came from, never a change to it;
+                       shown as pips, components/confidence-pips.tsx)
+                       amount-step.ts (− / + and typed amounts in the
+                       nutrition sheets; previews scale the logged figure)
     tdee/              constants.ts · bmr.ts · trend.ts · adaptive.ts
                        feasibility.ts · milestones.ts
     rate-limit.ts
@@ -379,7 +385,12 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     and a partial unique index allows one session in progress per user
     (`start_workout`); adding a set is an upsert on its position.
     `finish_workout` is called only after the queue has flushed, and the
-    screen says "finished" only on its answer.
+    screen says "finished" only on its answer. The queue's state names
+    which keys still wait and which save was refused; the screen's states
+    (`lib/training/session-flow.ts`) are derived from that, the rest timer
+    and the clock — a set is "Saved" only once nothing for it waits, and
+    during a rest there is no Complete action at all. Client limits on a
+    set's figures equal the server's (`set-draft.ts` / `input.ts`).
 
 21. **Durations are subtraction, not counting.** The session clock and the
     rest timer are `now − timestamp` (`lib/training/timer.ts`); the
@@ -393,20 +404,28 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     one that user can see. The three training functions are
     `security invoker`, so RLS decides inside them exactly as outside.
 
-23. **Colour is a token, and volt has rules.** `globals.css` defines every
-    colour, radius and state once (light and dark): paper, card, the ink
-    `--slab` and its text, `--volt`, the state colours. Screens use the
-    names; a literal colour in a component is a defect. Volt is the
-    measured thing on the slab and the one primary action on paper; it
-    carries ink text and is never text on a light surface, where it fails
-    contrast. Figures and titles use the display face (`.figure`,
-    `.display`); `Slab`, `SlabBar`, `SectionTitle`, `Stat` and `EmptyState`
-    in `components/page-header.tsx` are the shared pieces.
-    - *Pending change:* the owner approved CalDef 2.0 (Midnight Purple,
-      `docs/DESIGN_DIRECTION.md`, spec §16.1 amendment of 2026-11-17). The
-      first half of this invariant stays (every colour a token, none
-      literal); the volt/slab rules are rewritten when step 1 replaces the
-      tokens in code, not before.
+23. **Colour is a token, and the action colour has rules** (CalDef 2.0,
+    phase 1, `docs/DESIGN_DIRECTION.md`). `globals.css` defines every colour,
+    radius and state once, for light and dark; screens use the names, and a
+    literal colour in a component is a defect. Token names are kept from
+    Scoreboard while screens are rebuilt: `--volt` is now the **action
+    colour, Midnight Purple** (`#5A3A99` light / `#BBA5F0` dark) — the one
+    primary action of a screen, the active state, focus — carrying white
+    (light) or ink (dark) text; `--slab` is the **Midnight band**, and inside
+    it (`.on-slab`) the action colour resolves to `--lume`, the lavender that
+    marks what is measured, because purple on Midnight would not read;
+    `--warning` likewise becomes the dark theme's amber there, since light
+    mode's `#965800` does not read on Midnight.
+    `--primary` (the default button) is deep Midnight / aubergine, quiet on
+    purpose so purple keeps its meaning. Champagne (`--gold`) marks personal
+    records only. Every text pair is ≥ 4.5:1 in both themes (measured).
+    Figures and titles are Geist (`.figure` light weight with tabular
+    numerals, verified equal-width; `.display` semibold, sentence case);
+    labels (`.eyebrow`) are 12 px minimum. `Slab`, `SlabBar`, `SectionTitle`,
+    `Stat` and `EmptyState` in `components/page-header.tsx` remain the shared
+    pieces until the screens are recomposed (phases 3–7); since phase 2
+    `Slab` is an inset Midnight card on every width, no longer an
+    extension of the top bar.
 
 24. **What the device keeps is scoped to the account.** A live session's
     unsent saves and rest timer are stored under
@@ -440,7 +459,11 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     different contents, or a different number of rows, is refused and writes
     nothing; a meal is never half in the diary. Covered: the add tool,
     favourites, Quick Add, recipes, saved meals, AI review, log again / copy
-    a meal, and restaurant parts. A failure computing any one row writes
+    a meal, restaurant parts, and the diary's meal sheet ("Usual: …" /
+    "Same as yesterday", `diary/meal-suggestion.tsx`, which posts to the
+    saved-meal and repeat actions and closes as the answer arrives, keeping
+    the suggestion itself rather than its place in a list that changes once
+    the meal is added). A failure computing any one row writes
     none of them and names it. Tested: `food-log.test.ts`,
     `supabase/tests/food_log_operations.sql`, and a browser replay of each
     form's real request (IMPLEMENTATION_STATUS, TEST RESULTS).
@@ -464,6 +487,21 @@ These are load-bearing. Breaking one is a defect even if tests pass.
     pages; it omits instructions, because the whole list goes to the
     browser for offline search. Lists render forty rows and more on
     request.
+
+30. **The shell's top is light and its capsule only reads** (CalDef 2.0
+    phase 2, `components/app-nav.tsx`). The phone's top bar is "L1 open
+    porcelain": `statusBarStyle: "default"`, and `themeColor` is the top
+    bar's own colour per theme (`#FFFFFF` / `#0C0A12`) — in the root
+    layout by media query, and re-set to the app's chosen theme by
+    `ThemeColorSync` in `components/theme.tsx`. Change one, change the
+    other. The session capsule is a row of the tab bar (never a layer over
+    content) and reads, never writes, the session screen's device keys of
+    invariant 24; where the workout is comes from `lib/training/capsule.ts`
+    with the same rule as the session screen (first exercise with an open
+    set). A set kept on the phone is shown as waiting, never as saved.
+    The live workout (`/training/session`) is full screen: the shell hides
+    its top bar and tab bar there, and re-reads the capsule's facts
+    (`router.refresh`) once when the session is left.
 
 ## 6. Adaptive TDEE model
 

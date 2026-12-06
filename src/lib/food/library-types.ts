@@ -41,6 +41,9 @@ export type LibraryMeal = {
     amount: number;
     unit: "g" | "ml" | "serving";
     servingLabel: string | null;
+    /** At the saved amount, for a preview that scales with the amount. */
+    kcal: number;
+    protein_g: number;
   }[];
 };
 

@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,9 +10,15 @@ export function PageHeader({
   eyebrow,
   description,
   action,
+  back,
   className,
 }: {
   title: React.ReactNode;
+  /**
+   * A page reached from the More grid or another screen: "‹ Back" above
+   * the title, to where it was opened — or `fallback` when opened directly.
+   */
+  back?: { fallback: string; label?: string };
   /** A short label above the title, e.g. the date. */
   eyebrow?: React.ReactNode;
   description?: React.ReactNode;
@@ -19,8 +26,9 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("flex items-end justify-between gap-4 pt-5 lg:pt-10", className)}>
+    <header className={cn("flex items-end justify-between gap-4", back ? "pt-1 lg:pt-6" : "pt-5 lg:pt-10", className)}>
       <div className="min-w-0 space-y-1.5">
+        {back ? <BackLink fallback={back.fallback} label={back.label} /> : null}
         {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
         <h1 className="display text-4xl break-words lg:text-5xl">{title}</h1>
         {description ? (
@@ -33,11 +41,12 @@ export function PageHeader({
 }
 
 /**
- * The slab: the ink block at the top of a screen that carries its numbers.
+ * The slab: the Midnight card that carries a screen's numbers.
  *
- * On a phone it runs edge to edge and continues the top bar, with rounded
- * lower corners; on desktop it is a rounded block in the page. Everything
- * inside reads against ink (`on-slab`). One per screen.
+ * Since CalDef 2.0's "L1 open porcelain" top (DESIGN_DIRECTION §6) it is a
+ * card in the page on every width — it no longer continues an ink top bar,
+ * which is now light. Everything inside reads against Midnight (`on-slab`).
+ * One per screen: in light mode it is the screen's one dark object.
  */
 export function Slab({
   children,
@@ -56,10 +65,10 @@ export function Slab({
   return (
     <section
       className={cn(
-        "on-slab -mx-4 lg:mx-0 lg:mt-10",
+        "on-slab aurora mt-4 shadow-[0_18px_36px_-22px_rgb(31_21_48/0.6)] lg:mt-10 dark:shadow-none dark:ring-1 dark:ring-white/[0.06]",
         size === "hero"
-          ? "rounded-b-[1.75rem] px-5 pt-3 pb-6 lg:rounded-[1.75rem] lg:p-8"
-          : "rounded-b-3xl px-4 pt-1 pb-4 lg:rounded-3xl lg:p-6",
+          ? "rounded-3xl px-5 pt-4 pb-5 lg:rounded-[1.75rem] lg:p-8"
+          : "rounded-3xl px-4 pt-3 pb-4 lg:p-6",
         className,
       )}
     >

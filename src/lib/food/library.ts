@@ -166,6 +166,8 @@ export async function getPersonalLibrary(): Promise<PersonalLibrary> {
         amount: item.amount,
         unit: item.unit,
         servingLabel: item.servingLabel,
+        kcal: item.macros.kcal,
+        protein_g: item.macros.protein_g,
       })),
     })),
   };

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { structureInstructions } from "@/lib/training/instructions";
 import { notFound } from "next/navigation";
@@ -25,7 +26,7 @@ import {
   type PersonalRecord,
 } from "@/lib/training/metrics";
 import {
-  getActiveSessionSummary,
+  getActiveSession,
   getExercise,
   getExerciseHistory,
   listExercisesByMuscle,
@@ -108,10 +109,17 @@ function axis(measure: Measure, units: UnitSystem): { caption: string; format: (
  */
 export default async function ExercisePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ from?: string; set?: string }>;
 }) {
   const id = Number((await params).id);
+  const query = await searchParams;
+  // Opened from the live workout's (i) button: the way back names the set
+  // that was being worked on. The number is only a label.
+  const fromSession = query.from === "session";
+  const setNumber = /^\d{1,2}$/.test(query.set ?? "") ? Number(query.set) : null;
   if (!Number.isInteger(id) || id <= 0) notFound();
 
   const { profile } = await getAccountSetup();
@@ -121,14 +129,21 @@ export default async function ExercisePage({
   const exercise = await getExercise(id);
   if (!exercise) notFound();
 
-  const [history, all, templates, activeSession] = await Promise.all([
+  const [history, all, templates, running] = await Promise.all([
     getExerciseHistory(id),
     // Alternatives share the muscle group by rule, so only that group is
     // read — not the whole catalogue on every exercise page.
     listExercisesByMuscle(exercise.muscleGroup),
     listTemplates(),
-    getActiveSessionSummary(),
+    getActiveSession(),
   ]);
+  const activeSession = running
+    ? {
+        id: running.id,
+        name: running.name,
+        includes: running.exercises.some((item) => item.exerciseId === exercise.id),
+      }
+    : null;
   const convention = exercise.measure === "weight_reps" ? loadConvention(exercise) : null;
   const series = progressSeries(exercise.measure, history);
   const records = personalRecords(exercise.measure, history);
@@ -137,6 +152,15 @@ export default async function ExercisePage({
 
   return (
     <div className="space-y-7 lg:max-w-3xl">
+      {fromSession && activeSession ? (
+        <Link
+          href="/training/session"
+          className="text-volt -mb-4 -ml-1 flex min-h-11 w-fit items-center gap-0.5 pt-2 text-base font-medium"
+        >
+          <ChevronLeft className="size-6" aria-hidden />
+          {setNumber ? `Back to set ${setNumber}` : "Back to the workout"}
+        </Link>
+      ) : null}
       <PageHeader
         eyebrow={`${MUSCLE_LABEL[exercise.muscleGroup]} · ${EQUIPMENT_LABEL[exercise.equipment]}`}
         title={exercise.name}

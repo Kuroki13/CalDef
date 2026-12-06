@@ -63,7 +63,7 @@ export default async function HistoryPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="Training" title="History" />
+      <PageHeader eyebrow="Training" title="History" back={{ fallback: "/training" }} />
 
       <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
         <section aria-label="Calendar" className="bg-card rounded-2xl p-4 lg:col-span-5">
@@ -105,9 +105,9 @@ export default async function HistoryPage({
                     const cell = cn(
                       "mx-auto flex size-10 items-center justify-center rounded-full text-sm tabular-nums",
                       !day.inMonth && "opacity-35",
-                      isDone && "bg-slab text-volt font-bold",
-                      isPlanned && "border-foreground border-2 border-dashed font-semibold",
-                      day.isToday && !isDone && "ring-foreground ring-2 ring-offset-2",
+                      isDone && "bg-volt text-volt-foreground font-bold",
+                      isPlanned && "border-planned border-2 border-dashed font-semibold",
+                      day.isToday && !isDone && "ring-volt ring-offset-card ring-2 ring-offset-2",
                     );
                     const words = `${day.date}${day.isToday ? ", today" : ""}: ${
                       isDone
@@ -138,17 +138,17 @@ export default async function HistoryPage({
 
           <p className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
             <span className="flex items-center gap-1.5">
-              <span aria-hidden className="bg-slab text-volt flex size-4 items-center justify-center rounded-full">
+              <span aria-hidden className="bg-volt text-volt-foreground flex size-4 items-center justify-center rounded-full">
                 <Check className="size-2.5" strokeWidth={4} />
               </span>
               Done
             </span>
             <span className="flex items-center gap-1.5">
-              <span aria-hidden className="border-foreground size-4 rounded-full border-2 border-dashed" />
+              <span aria-hidden className="border-planned size-4 rounded-full border-2 border-dashed" />
               Planned
             </span>
             <span className="flex items-center gap-1.5">
-              <span aria-hidden className="ring-foreground size-3 rounded-full ring-2 ring-offset-1" />
+              <span aria-hidden className="ring-volt ring-offset-card size-3 rounded-full ring-2 ring-offset-1" />
               Today
             </span>
           </p>

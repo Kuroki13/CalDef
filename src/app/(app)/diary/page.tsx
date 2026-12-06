@@ -1,14 +1,14 @@
 import type { Metadata } from "next";
-import { ChefHat, ChevronRight } from "lucide-react";
+import { CalendarDays, ChefHat, ChevronRight } from "lucide-react";
 import Link from "next/link";
 
-import { CopyFromYesterday } from "@/components/repeat-forms";
 import { EntryRow } from "@/app/(app)/diary/entry-row";
 import { AddFoodButton, AddToMeal, DiaryAdd } from "@/app/(app)/diary/diary-add";
 import { BackToToday, DayNav } from "@/app/(app)/diary/day-nav";
-import { CompactBudget } from "@/app/(app)/dashboard/macro-budget";
-import { Slab } from "@/components/page-header";
-import { addDays, isIsoDate, todayInTimeZone } from "@/lib/dates";
+import { DayMacros, TodayEnergy } from "@/app/(app)/dashboard/macro-budget";
+import { MealSuggestions, type MealSuggestion } from "@/app/(app)/diary/meal-suggestion";
+import { PageHeader, Slab } from "@/components/page-header";
+import { addDays, formatLongDate, isIsoDate, todayInTimeZone } from "@/lib/dates";
 import { getDiaryDay } from "@/lib/diary";
 import { getPersonalLibrary } from "@/lib/food/library";
 import { estimatedShare } from "@/lib/nutrition/confidence";
@@ -79,6 +79,61 @@ export default async function DiaryPage({
       ? Math.max(1, Math.round(uncertainShare * 100))
       : null;
 
+  const dayLabel = formatLongDate(date);
+
+  const previousDate = addDays(date, -1);
+  const previousWhen = previousDate === addDays(today, -1) ? "yesterday" : `on ${formatLongDate(previousDate)}`;
+  const mealsLogged = day.mealTypes.filter((meal) => (entriesByMeal.get(meal.id) ?? []).length > 0).length;
+  // A past day with nothing in it: unknown, not zero (V3). Today keeps its
+  // balance even when empty — "1 745 kcal left" is what a morning needs.
+  // Usuals first: for each meal, the saved meals set for it, then what was
+  // in it the day before. Data that exists, never a guess.
+  const suggestionsFor = (mealId: number, empty: boolean): MealSuggestion[] => {
+    const usual: MealSuggestion[] = empty
+      ? library.meals
+          .filter((saved) => saved.defaultMealTypeId === mealId && saved.items.length > 0)
+          .slice(0, 2)
+          .map((saved) => ({
+            kind: "usual",
+            savedMealId: saved.id,
+            name: saved.name,
+            items: saved.items.map((item) => ({
+              id: item.id,
+              name: item.foodName,
+              amount: item.amount,
+              unit: item.unit,
+              servingLabel: item.servingLabel,
+              kcal: item.kcal,
+              protein_g: item.protein_g,
+            })),
+          }))
+      : [];
+    const before = previousDay.entries.filter((e) => e.meal_type_id === mealId);
+    const previous: MealSuggestion[] =
+      before.length > 0
+        ? [
+            {
+              kind: "previous",
+              when: previousWhen,
+              items: before.map((e) => ({
+                id: e.id,
+                name: e.foodName,
+                amount: e.amount,
+                // A Quick Add repeats as a multiple of itself.
+                unit: e.isEstimate ? "times" : e.unit,
+                servingLabel: e.servingLabel,
+                kcal: e.kcal,
+                protein_g: e.protein_g,
+                confidence: e.confidence,
+              })),
+            },
+          ]
+        : [];
+    return [...usual, ...previous];
+  };
+
+  const emptyPastDay = day.entries.length === 0 && date !== today;
+
   return (
     <DiaryAdd
       // A different day is a different context: whatever was open closes.
@@ -92,43 +147,67 @@ export default async function DiaryPage({
     >
     <div className="lg:grid lg:grid-cols-12 lg:items-start lg:gap-8">
       <div className="lg:sticky lg:top-0 lg:col-span-5">
-        <Slab size="strip">
-          <h1 className="sr-only">Nutrition</h1>
+        <PageHeader title="Nutrition" />
+        <div className="mt-4">
           <DayNav date={date} today={today} />
-          {target ? (
-            <div className="mt-3">
-              <CompactBudget
-                consumed={consumed.kcal}
-                target={target.macros.kcal}
-                label={target.label}
-                macros={{
-                  protein: { consumed: consumed.protein_g, target: target.macros.protein_g },
-                  carbs: { consumed: consumed.carbs_g, target: target.macros.carbs_g },
-                  fat: { consumed: consumed.fat_g, target: target.macros.fat_g },
-                }}
-                estimatedPct={estimatedPct}
-              />
-              {target.fellBackFromPhase ? (
-                <p className="text-slab-muted mt-3 text-xs">
-                  Your cut phase has ended, so this is your everyday target
-                  again. The number changed because the phase is no longer
-                  setting it.
+          {date !== today ? (
+            <div className="mt-1 flex justify-end">
+              <BackToToday />
+            </div>
+          ) : null}
+        </div>
+        {emptyPastDay ? (
+          <section className="bg-card mt-4 grid justify-items-center gap-2.5 rounded-[1.25rem] px-5 py-7 text-center">
+            <span className="bg-volt-soft text-volt flex size-14 items-center justify-center rounded-full">
+              <CalendarDays className="size-6" aria-hidden />
+            </span>
+            <h2 className="text-lg font-semibold">Nothing logged on {dayLabel}</h2>
+            <p className="text-muted-foreground max-w-[34ch] text-sm">
+              Intake for this day is unknown, not zero. Trends and targets leave days without
+              entries out.
+            </p>
+            <AddFoodButton className="mt-1 w-full max-w-xs">Add food to {dayLabel}</AddFoodButton>
+          </section>
+        ) : (
+          <Slab size="strip">
+            <h2 className="sr-only">{dayLabel} · balance</h2>
+            {target ? (
+              <>
+                <TodayEnergy
+                  eyebrow={date === today ? "Eaten today" : `Eaten · ${dayLabel}`}
+                  consumed={consumed.kcal}
+                  target={target.macros.kcal}
+                  mealsLogged={mealsLogged}
+                  mealCount={day.mealTypes.length}
+                />
+                <div className="bg-slab-line my-3.5 h-px" />
+                <DayMacros
+                  protein={{ consumed: consumed.protein_g, target: target.macros.protein_g }}
+                  carbs={{ consumed: consumed.carbs_g, target: target.macros.carbs_g }}
+                  fat={{ consumed: consumed.fat_g, target: target.macros.fat_g }}
+                />
+                <p className="text-slab-muted mt-3.5 text-[0.8125rem]">
+                  Figures cover logged meals only
+                  {estimatedPct !== null ? ` · ${estimatedPct}% of the calories are estimates` : ""}.
                 </p>
-              ) : null}
-            </div>
-          ) : (
-            <div className="mt-3 space-y-1">
-              <p className="display text-3xl">No target yet</p>
-              <p className="text-slab-muted text-sm">
-                Add your profile and a weigh-in to get a target.
-              </p>
-            </div>
-          )}
-          <div className="mt-4 flex items-center gap-2">
-            <AddFoodButton className="flex-1 sm:flex-none" />
-            {date !== today ? <BackToToday /> : null}
-          </div>
-        </Slab>
+                {target.fellBackFromPhase ? (
+                  <p className="text-slab-muted mt-2 text-xs">
+                    Your cut phase has ended, so this is your everyday target
+                    again. The number changed because the phase is no longer
+                    setting it.
+                  </p>
+                ) : null}
+              </>
+            ) : (
+              <div className="space-y-1">
+                <p className="display text-3xl">No target yet</p>
+                <p className="text-slab-muted text-sm">
+                  Add your profile and a weigh-in to get a target.
+                </p>
+              </div>
+            )}
+          </Slab>
+        )}
         {target?.detail ? (
           <p className="text-muted-foreground mt-3 hidden px-1 text-xs lg:block">
             {target.detail.explanation}
@@ -136,36 +215,27 @@ export default async function DiaryPage({
         ) : null}
       </div>
 
-      <div className="mt-5 space-y-6 lg:col-span-7 lg:mt-10">
+      <div className="mt-6 space-y-6 lg:col-span-7 lg:mt-10">
         {day.mealTypes.map((meal) => {
           const entries = entriesByMeal.get(meal.id) ?? [];
-          const previous = previousDay.entries.filter(
-            (e) => e.meal_type_id === meal.id,
-          );
           const mealKcal = entries.reduce((sum, e) => sum + e.kcal, 0);
+          const suggestions = suggestionsFor(meal.id, entries.length === 0);
 
           return (
             <section key={meal.id} id={`meal-${meal.id}`} aria-labelledby={`meal-${meal.id}-title`} className="scroll-mt-20">
-              <div className="flex items-center gap-3 pl-1">
-                <h2 id={`meal-${meal.id}-title`} className="display flex-1 text-2xl">
+              <div className="flex min-h-11 items-center gap-3 pl-1">
+                <h2 id={`meal-${meal.id}-title`} className="min-w-0 flex-1 text-[1.1875rem] font-semibold">
                   {meal.name}
+                  {entries.length > 0 ? (
+                    <span className="text-muted-foreground text-[0.9375rem] font-normal tabular-nums">
+                      {" "}· {Math.round(mealKcal)} kcal
+                    </span>
+                  ) : null}
                 </h2>
-                <p className="text-muted-foreground text-sm tabular-nums">
-                  {entries.length === 0 ? (
-                    "Nothing yet"
-                  ) : (
-                    <>
-                      <span className="text-foreground font-semibold">
-                        {Math.round(mealKcal)}
-                      </span>{" "}
-                      kcal
-                    </>
-                  )}
-                </p>
                 <AddToMeal mealId={meal.id} mealName={meal.name} />
               </div>
               {entries.length > 0 ? (
-                <ul className="bg-card mt-2 divide-y overflow-hidden rounded-2xl px-4">
+                <ul className="bg-card divide-border/70 mt-2 divide-y overflow-hidden rounded-[1.25rem] px-4 shadow-[0_1px_2px_rgb(22_18_30/0.05)] dark:shadow-none dark:ring-1 dark:ring-white/[0.06]">
                   {entries.map((entry) => (
                     <EntryRow
                       key={entry.id}
@@ -173,28 +243,28 @@ export default async function DiaryPage({
                       aiEnabled={aiReady}
                       mealTypes={day.mealTypes}
                       today={today}
+                      mealName={meal.name}
+                      dayLabel={dayLabel}
                       isNew={entry.id === savedId}
                     />
                   ))}
                 </ul>
               ) : null}
-              {previous.length > 0 ? (
-                <div className="mt-2 px-1">
-                  <CopyFromYesterday
-                    entries={previous}
-                    mealTypeId={meal.id}
-                    mealName={meal.name}
-                    logDate={date}
-                  />
-                </div>
-              ) : null}
+              <MealSuggestions
+                mealId={meal.id}
+                mealName={meal.name}
+                logDate={date}
+                dayLabel={dayLabel}
+                suggestions={suggestions}
+                empty={entries.length === 0}
+              />
             </section>
           );
         })}
 
         <Link
           href="/recipes"
-          className="bg-card flex min-h-14 items-center gap-3 rounded-2xl px-5"
+          className="bg-card flex min-h-14 items-center gap-3 rounded-[1.25rem] px-5"
         >
           <ChefHat className="text-muted-foreground size-5" aria-hidden />
           <span className="flex-1 text-sm font-semibold">

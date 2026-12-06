@@ -54,9 +54,13 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 | Status-bar lab (`/lab/statusbar/`, 4 variants) | DONE 2026-12-05 — owner tested on iPhone: the variants differ little, the top shows iOS's blur, nothing unreadable; owner delegated the choice → **L1 "Open porcelain"** (`default` status bar, `theme-color` per scheme). Lab removed (pages, `/lab` public prefix, X-Robots rule) |
 | Exercise usage (read-only, production) | DONE — 1 completed session, 1 template, 8 exercises so far: too little for a top-20 by frequency. Ranking kept out of the public repo |
 | Media wave 1 (the owner's 8 exercises) | REVIEWED by hand — 7 with licensed start/end drawings, wrist curl none; mapping kept locally (`.vercel/caldef-ops/media-wave1.json`, git-ignored) until wave 2 makes it a neutral catalogue file. wger clips: candidates, not yet watched |
-| Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (this commit) — awaiting the owner's review on the preview |
-| Phase 2 — shell, navigation, capsule | NEXT — status bar decided: L1 |
-| Phases 3–8 | TODO |
+| Phase 1 — tokens, Midnight palette, both themes, Geist, 12 px labels | DONE on `caldef-2` (`a1b5db6`) — awaiting the owner's review on the preview |
+| Phase 2 — shell, navigation, capsule, Today | DONE on `caldef-2` 2026-12-05 — awaiting the owner's review on the preview. L1 top bar (light/near-black, `default` status bar, per-theme `themeColor` + sync to the app's chosen theme), "More" grid sheet (6 tiles), solid tab bar (purple + heavier stroke + top mark, 12 px labels, hidden while a field has the keyboard), session capsule as the tab bar's first row (training / resting countdown / "N sets waiting to sync" amber; desktop docked bottom right), `Slab` as an inset Midnight card, Today per V3 (balance card, workout card, meals as full rows with "Add", three thumb tiles incl. weigh-in sheet). Seen in a browser on development at 360/390/1280, light and dark, with a real session (training and resting states) and a simulated unsent queue (waiting state). Tests 1111, typecheck, lint, build pass. Not seen on an iPhone |
+| Phase 3 — live session, training home, library (no media) | DONE on `caldef-2` 2026-12-05 (`534d42f`, `7bb195f`) — awaiting the owner's review on the preview. Live workout full screen (no top bar, no tab bar) in explicit states — set ready / saving / resting / refused / all done (`lib/training/session-flow.ts`) — one primary action ("Complete set N · 80 kg × 6", locked while saving; "Skip rest" while resting, no Complete then), set rows with state word + shape (Saved, Saving, Waiting to sync, Not saved, Now, Planned), steppers whose figure is a typed field, "Reuse" last time, saved sets corrected in place, rest arc, Finish only once nothing waits (and "Finish workout" in the menu, with what is left out said first). Exercise page: "Back to set N", "Already in this workout". Training home per V3 (one "now" card, week on a light card, three shortcuts). Library: chips with counts, "Your lifts", matched alias shown, monogram plates. Seen in a browser on development (real refusal, real offline/online, finish) at 360/390/1280, light and dark. Not seen on an iPhone. V3's "Latest record" card on the Training home is not built (an honest all-time record needs every session read) |
+| Retry tokens for the remaining paths (Quick Add, recipes, saved meals, AI review) | DONE before phase 4 — `fabb256` ("Every food-add path written once, whole"), invariant 27; nothing left to do when phase 4 started |
+| Phase 4 — Nutrition (usuals first, edit sheet, pips) | DONE on `caldef-2` 2026-12-06 — awaiting the owner's review on the preview. Nutrition page per V3: title, day nav on the page (round buttons, date pill, "Back to today"), Midnight balance card (eaten of target, left/over, target mark, meals logged, three macros "of target g" with bars, estimated share), meals with "· N kcal" and a "+ Add" chip. Rows: name, **pips** (exact 3 / strong 2 / estimated 1 / rough 0, said in words to a screen reader), portion and protein, kcal column. A tap opens the **edit sheet**: meal and day, food, pips with the level in words and why, amount first (stepper, typed, comma accepted, live kcal and protein in proportion), "Save · N kcal", then Log again / In words / Star / Remove (Remove now asks once). **Usuals first**: an empty meal is a dashed "Not logged yet" card offering the saved meal set for that meal ("Usual: …") and "Same as yesterday"; both open a confirmation sheet (amounts adjustable, 0 leaves a food out, total, nothing written until "Add this meal · N kcal"), one operation key. A past day with nothing logged says "unknown, not zero". Seen in a browser on development at 360/390/1280, light and dark, with a real save, a real usual meal added, and a real offline add retried online (written once). Not seen on an iPhone. The add tool's own screens (search, amount, review) are unchanged in this phase |
+| Phase 5 — Progress and secondary screens | DONE on `caldef-2` 2026-12-06 — awaiting the owner's review on the preview. Progress (`/weight`) in three views behind a segmented control that is links (`?view=strength`, `?view=cut`): **Weight** — the smoothed trend as one figure with unit and "per week over the last 28 days", the chart with the trend in purple, readings as neutral dots and a dotted, labelled 7-day projection at the current rate; last weigh-in and "to your goal" (from the trend); record a weigh-in; weigh-ins to see and remove; expenditure. **Strength** — estimated 1RM per exercise (Epley, best set each session, `liftStrength` in `lib/training/lifts.ts`), "best 82.5 kg × 7", a sparkline each on its own scale, then sessions per week (this week purple). **Cut phase** — day N of 56, bar, days left and end date, start / trend now / projected / stretch (estimates labelled), the full phase page a tap away; "Start a 2-Month Cut" when none runs. Secondary screens: "‹ Back" on Settings, Recipes & foods, Cut phase, Assistant, History and Exercises (`components/back-link.tsx`: back through history, or to the page it belongs to); the History calendar in the V3 marks (done purple, planned outline colour, today purple ring). Seen in a browser on development at 360/390/1280, light and dark, no horizontal scroll at 360. The development fixture account now has a cut phase running (started for this check). Not seen on an iPhone |
+| Phases 6–8 | TODO — gated: media (DESIGN_DIRECTION §9) |
 | Media UI | GATED — phases 12–13 stable first |
 
 ## PREVIOUS WORK — daily-use overhaul (brief of 2026-11-17)
@@ -1355,6 +1359,82 @@ What is left, and **Phase 11 stays open until it is done**:
   verified against the live API (HTTP 200, search returns results).
 
 ## TEST RESULTS
+
+### CalDef 2.0 phase 5 — Progress and secondary screens, 2026-12-06 (Claude Code)
+
+On `caldef-2`, development database (fixture account), production build,
+Chrome at 360, 390 and 1280 px, light and dark:
+
+- Progress · Weight: 89.0 kg trend, "−0.23 kg per week over the last 28
+  days", chart with the dotted projection to "+7 days" (the last date and
+  "+7 days" overlapped at first; the last date now ends where the trend
+  does, and is left out on a series too short to hold both); last weigh-in
+  88.2 kg today; 7.0 kg to the 82.0 kg goal, from the trend.
+- Progress · Strength: five lifts with estimated 1RM, best set and
+  sparkline; frequency bars, this week purple.
+- Progress · Cut phase: "No cut phase running" → Start a 2-Month Cut on
+  /phase → Day 1 of 56, 56 days left, ends Sun 31 Jan, projected 87.1 kg
+  labelled as an estimate.
+- History opened from Progress · Strength → "‹ Back" returned to
+  `/weight?view=strength`. Settings, Recipes, Cut phase, Assistant, History,
+  Exercises: back link shown, no horizontal scroll at 360.
+- **Process note:** writing the sparkline, an existing unused
+  `components/sparkline.tsx` was overwritten without being read; it was
+  restored from git before anything was committed, and is the one used.
+
+`npm run test` 1147 passed (105 files); typecheck, lint and build pass.
+
+### CalDef 2.0 phase 4 — Nutrition, 2026-12-06 (Claude Code)
+
+On `caldef-2`, against the development database (fixture account, plus
+`.vercel/caldef-ops/nutrition-fixture.mjs`: today's dinner emptied,
+yesterday's breakfast and dinner with a Quick Add, a saved meal set for
+dinner), in a production build (`next start`) and Chrome at 360, 390 and
+1280 px, light and dark:
+
+- A row opened → sheet "Breakfast · Sun 6 Dec", "Strong data", 180 g;
+  Save disabled while unchanged; + + → 200 g, preview 215 kcal → "Save · 215
+  kcal" → sheet closed, toast, row 215 kcal, balance 617 → 639.
+- Dinner empty → "Usual: Chicken & rice bowl" and "Same as yesterday" →
+  usual sheet; one food set to 0 ("Left out", "Add 2 foods · 93 kcal") →
+  added: two rows, 93 kcal. **Defect found and fixed:** the sheet then
+  slid onto "Same as yesterday" (the list changed under an index, and the
+  sheet moved in the tree); it now keeps the suggestion itself, stays in
+  one place, and closes as the answer arrives (regression test added).
+- Offline → "Add this meal" → "No connection — this may not have been
+  added…", "Try again"; online → Try again → three rows, not six.
+- A past day with nothing logged → "Nothing logged on Tue 1 Dec… unknown,
+  not zero"; meals still offer the usual. No horizontal scroll at 360.
+
+`npm run test` 1143 passed (105 files); typecheck, lint and build pass.
+
+### CalDef 2.0 phase 3 — live workout, Training home, library, 2026-12-05 (Claude Code)
+
+On `caldef-2`, against the development database (fixture account), in a
+production build (`next start`) and Chrome at 360, 390 and 1280 px, light
+and dark:
+
+- Start a workout → set 1 ready with the plan as the suggestion ("Complete
+  set 1 · 100 kg × 5") → rest arc → Skip rest → set 2 ready.
+- A real refusal: 3000 kg typed (the client then allowed 4500; the server
+  caps 2000) → "Not saved" row, banner, no dock; "Edit and retry" → back
+  to the set with its figures; "102,5" typed (comma) saved. The client
+  limit now matches the server's, so this is flagged in the field.
+- Offline (browser offline) → Complete → the set shows "Waiting to sync"
+  (hatched amber) and the rest starts; back online → "All sets saved".
+- A saved set opened and corrected in place; "Done correcting".
+- Back → the capsule shows the set the workout is at (the shell re-reads
+  its facts once on leaving the session; before the fix it showed the
+  state from before the session was opened).
+- (i) → the exercise page with "Back to set N" and "Already in this
+  workout · open it".
+- Menu → Finish workout → "9 sets are not done… left out" → finished →
+  the history summary.
+- Training home with and without a workout running; library default,
+  "developpe couche" (alias shown), no result; no horizontal scroll at 360.
+
+`npm run test` 1128 passed (103 files); typecheck, lint and build pass.
+
 
 ### Data-integrity fixes before CalDef 2.0, 2026-11-19 (Claude Code)
 

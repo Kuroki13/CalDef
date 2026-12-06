@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fromDraft, toDraft, type SetDraft } from "@/components/training/set-draft";
+import { fromDraft, stepField, toDraft, type SetDraft } from "@/components/training/set-draft";
 
 const draft = (fields: Partial<SetDraft>): SetDraft => ({
   id: 1, position: 0, weight: "", reps: "", duration: "", distance: "",
@@ -45,5 +45,34 @@ describe("set drafts", () => {
     const shown = toDraft(stored, "imperial");
     expect(shown.weight).toBe("135");
     expect(fromDraft(shown, "weight_reps", "imperial")?.weightKg).toBe(61.235);
+  });
+});
+
+describe("limits", () => {
+  it("flags what the server would refuse, in the user's units", () => {
+    expect(fromDraft(draft({ weight: "2000", reps: "1" }), "weight_reps", "metric")).not.toBeNull();
+    expect(fromDraft(draft({ weight: "3000", reps: "1" }), "weight_reps", "metric")).toBeNull();
+    expect(fromDraft(draft({ weight: "4409", reps: "1" }), "weight_reps", "imperial")!.weightKg).toBeLessThanOrEqual(2000);
+    expect(fromDraft(draft({ distance: "700" }), "distance_duration", "imperial")).toBeNull();
+  });
+});
+
+describe("steppers", () => {
+  it("step from what is typed, or from the suggestion when empty", () => {
+    expect(stepField("weight", "80", "", 1, "metric")).toBe("82.5");
+    expect(stepField("weight", "", "80", 1, "metric")).toBe("82.5");
+    expect(stepField("weight", "82,5", "", -1, "metric")).toBe("80");
+    expect(stepField("weight", "", "", 1, "imperial")).toBe("5");
+    expect(stepField("reps", "", "8", -1, "metric")).toBe("7");
+    expect(stepField("duration", "1:00", "", 1, "metric")).toBe("1:15");
+    expect(stepField("distance", "5", "", 1, "metric")).toBe("5.5");
+  });
+
+  it("never go below zero, and leave a field that does not parse alone", () => {
+    expect(stepField("weight", "1", "", -1, "metric")).toBe("0");
+    expect(stepField("reps", "0", "", -1, "metric")).toBe("0");
+    expect(stepField("duration", "0:10", "", -1, "metric")).toBe("0:00");
+    expect(stepField("weight", "abc", "", 1, "metric")).toBe("abc");
+    expect(stepField("duration", "1:99", "", 1, "metric")).toBe("1:99");
   });
 });

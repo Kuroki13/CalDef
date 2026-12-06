@@ -39,7 +39,7 @@ describe("SaveQueue", () => {
     calls[0].resolve({ ok: true });
     await tick();
 
-    expect(queue.state).toEqual({ status: "saved", pending: 0, error: null });
+    expect(queue.state).toEqual({ status: "saved", pending: 0, error: null, waiting: [], refused: null });
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -124,8 +124,28 @@ describe("SaveQueue", () => {
     calls[0].resolve({ ok: false, retry: false, error: "Reps cannot be negative." });
     await tick();
 
-    expect(queue.state).toEqual({ status: "saved", pending: 0, error: "Reps cannot be negative." });
+    expect(queue.state).toMatchObject({ status: "saved", pending: 0, error: "Reps cannot be negative." });
+    expect(queue.state.refused).toBe("set:1");
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("names what is not stored yet, in flight first, and which save was refused", async () => {
+    const { send, calls } = manualSender();
+    const queue = new SaveQueue(send, null, () => {});
+
+    queue.push("set:1", 1);
+    queue.push("set:2", 2);
+    expect(queue.state.waiting).toEqual(["set:1", "set:2"]);
+    calls[0].resolve({ ok: false, retry: false, error: "No." });
+    await tick();
+    expect(queue.state.waiting).toEqual(["set:2"]);
+    expect(queue.state.refused).toBe("set:1");
+
+    queue.dismissRefusal();
+    expect(queue.state).toMatchObject({ error: null, refused: null, waiting: ["set:2"] });
+    calls[1].resolve({ ok: true });
+    await tick();
+    expect(queue.state.waiting).toEqual([]);
   });
 
   it("flush resolves true only when everything is stored", async () => {

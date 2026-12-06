@@ -25,7 +25,7 @@ export default async function SettingsPage() {
 
   return (
     <div className="space-y-6 lg:max-w-2xl">
-      <PageHeader title="Settings" />
+      <PageHeader title="Settings" back={{ fallback: "/dashboard" }} />
 
       <Card>
         <CardHeader>
