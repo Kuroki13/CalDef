@@ -38,6 +38,16 @@ Last updated: 2026-12-05
 
 ## CURRENT WORK — CalDef 2.0 redesign (V3 approved 2026-11-19)
 
+**In production since 2026-12-06.** On the owner's instruction ("fusionne
+caldef-2 dans main"), `caldef-2` (phases 1–5) was merged into `main`
+(`3b33ef0`, no database migration; the merged tree is identical to the
+tested `caldef-2`). Vercel built it to production (`dpl_M6fL5no6…`, READY,
+`caldef-woad.vercel.app`): `/login` and `/signup` 200, `/diary` and
+`/weight` redirect to sign-in, the per-theme `theme-color` is served. Not
+checked: production signed in, and an iPhone. Remaining: media (gated).
+Phases 1–5 below are therefore no longer "awaiting review on the preview"
+but live.
+
 Resume here. The owner approved V3 "Chronograph Refined" as the design
 foundation and authorised incremental implementation, after two data fixes
 and the status-bar test pages. Each phase is reviewed (screenshots, both
