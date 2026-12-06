@@ -25,8 +25,8 @@ export function FrequencyBars({ weeks }: { weeks: WeekCount[] }) {
             <span
               className={
                 i === weeks.length - 1
-                  ? "bg-foreground w-full rounded-md"
-                  : "bg-foreground/25 w-full rounded-md"
+                  ? "bg-volt w-full rounded-md"
+                  : "bg-muted-foreground/30 w-full rounded-md"
               }
               style={{ height: `${Math.max(week.sessions === 0 ? 2 : 8, (week.sessions / max) * 72)}%` }}
             />

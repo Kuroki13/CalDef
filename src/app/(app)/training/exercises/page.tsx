@@ -39,6 +39,7 @@ export default async function ExercisesPage() {
   return (
     <div className="space-y-5 lg:max-w-3xl">
       <PageHeader
+        back={{ fallback: "/training" }}
         eyebrow="Training"
         title="Exercises"
         description={`${exercises.length - own} in the catalogue${own > 0 ? `, ${own} of your own` : ""}.`}

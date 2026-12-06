@@ -71,6 +71,7 @@ export default async function RecipesPage() {
   return (
     <div className="space-y-6 lg:max-w-3xl">
       <PageHeader
+        back={{ fallback: "/diary" }}
         title="Recipes &amp; foods"
         description="Things you eat often, saved once so logging them takes one action."
       />

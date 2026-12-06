@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { PageHeader } from "@/components/page-header";
 import type { Metadata } from "next";
 
@@ -59,6 +60,7 @@ export default async function PhasePage() {
     return (
       <div className="space-y-6">
         <PageHeader
+          back={{ fallback: "/weight?view=cut" }}
           title="2-Month Cut"
           description="A bounded eight-week phase with its own target, adjusted weekly from what you actually eat and weigh."
         />
@@ -109,10 +111,11 @@ export default async function PhasePage() {
       : 0;
 
   return (
-    <div className="space-y-6">
-      <header className="flex items-start justify-between gap-4">
+    <div className="space-y-6 pt-1 lg:pt-6">
+      <header className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="text-[1.75rem] leading-tight font-bold tracking-tight">
+          <BackLink fallback="/weight?view=cut" />
+          <h1 className="display text-4xl break-words">
             {active.phase.name}
           </h1>
           <p className="text-muted-foreground text-sm">

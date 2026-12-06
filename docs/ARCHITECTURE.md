@@ -82,7 +82,8 @@ src/
                        day-nav.tsx (date picker), entry-row.tsx (a row
                        and its edit sheet), meal-suggestion.tsx (an
                        empty meal's usuals and their confirmation sheet)
-      weight/          weigh-ins and trend
+      weight/          Progress: Weight / Strength / Cut phase views
+                       (?view=), weigh-ins and trend
       phase/           2-Month Cut mode
       recipes/         recipes and saved meals
       training/        workouts, the live session, history, exercises

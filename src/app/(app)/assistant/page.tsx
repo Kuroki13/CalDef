@@ -107,6 +107,7 @@ export default async function AssistantPage() {
 function Header() {
   return (
     <PageHeader
+      back={{ fallback: "/dashboard" }}
       title="Assistant"
       description="Ask about nutrition, log a meal, or add to your food library."
     />

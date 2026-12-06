@@ -59,7 +59,8 @@ USDA/Gemini keys, so search there runs without USDA and AI shows as off).
 | Phase 3 — live session, training home, library (no media) | DONE on `caldef-2` 2026-12-05 (`534d42f`, `7bb195f`) — awaiting the owner's review on the preview. Live workout full screen (no top bar, no tab bar) in explicit states — set ready / saving / resting / refused / all done (`lib/training/session-flow.ts`) — one primary action ("Complete set N · 80 kg × 6", locked while saving; "Skip rest" while resting, no Complete then), set rows with state word + shape (Saved, Saving, Waiting to sync, Not saved, Now, Planned), steppers whose figure is a typed field, "Reuse" last time, saved sets corrected in place, rest arc, Finish only once nothing waits (and "Finish workout" in the menu, with what is left out said first). Exercise page: "Back to set N", "Already in this workout". Training home per V3 (one "now" card, week on a light card, three shortcuts). Library: chips with counts, "Your lifts", matched alias shown, monogram plates. Seen in a browser on development (real refusal, real offline/online, finish) at 360/390/1280, light and dark. Not seen on an iPhone. V3's "Latest record" card on the Training home is not built (an honest all-time record needs every session read) |
 | Retry tokens for the remaining paths (Quick Add, recipes, saved meals, AI review) | DONE before phase 4 — `fabb256` ("Every food-add path written once, whole"), invariant 27; nothing left to do when phase 4 started |
 | Phase 4 — Nutrition (usuals first, edit sheet, pips) | DONE on `caldef-2` 2026-12-06 — awaiting the owner's review on the preview. Nutrition page per V3: title, day nav on the page (round buttons, date pill, "Back to today"), Midnight balance card (eaten of target, left/over, target mark, meals logged, three macros "of target g" with bars, estimated share), meals with "· N kcal" and a "+ Add" chip. Rows: name, **pips** (exact 3 / strong 2 / estimated 1 / rough 0, said in words to a screen reader), portion and protein, kcal column. A tap opens the **edit sheet**: meal and day, food, pips with the level in words and why, amount first (stepper, typed, comma accepted, live kcal and protein in proportion), "Save · N kcal", then Log again / In words / Star / Remove (Remove now asks once). **Usuals first**: an empty meal is a dashed "Not logged yet" card offering the saved meal set for that meal ("Usual: …") and "Same as yesterday"; both open a confirmation sheet (amounts adjustable, 0 leaves a food out, total, nothing written until "Add this meal · N kcal"), one operation key. A past day with nothing logged says "unknown, not zero". Seen in a browser on development at 360/390/1280, light and dark, with a real save, a real usual meal added, and a real offline add retried online (written once). Not seen on an iPhone. The add tool's own screens (search, amount, review) are unchanged in this phase |
-| Phases 5–8 | TODO — 5 is Progress and secondary screens |
+| Phase 5 — Progress and secondary screens | DONE on `caldef-2` 2026-12-06 — awaiting the owner's review on the preview. Progress (`/weight`) in three views behind a segmented control that is links (`?view=strength`, `?view=cut`): **Weight** — the smoothed trend as one figure with unit and "per week over the last 28 days", the chart with the trend in purple, readings as neutral dots and a dotted, labelled 7-day projection at the current rate; last weigh-in and "to your goal" (from the trend); record a weigh-in; weigh-ins to see and remove; expenditure. **Strength** — estimated 1RM per exercise (Epley, best set each session, `liftStrength` in `lib/training/lifts.ts`), "best 82.5 kg × 7", a sparkline each on its own scale, then sessions per week (this week purple). **Cut phase** — day N of 56, bar, days left and end date, start / trend now / projected / stretch (estimates labelled), the full phase page a tap away; "Start a 2-Month Cut" when none runs. Secondary screens: "‹ Back" on Settings, Recipes & foods, Cut phase, Assistant, History and Exercises (`components/back-link.tsx`: back through history, or to the page it belongs to); the History calendar in the V3 marks (done purple, planned outline colour, today purple ring). Seen in a browser on development at 360/390/1280, light and dark, no horizontal scroll at 360. The development fixture account now has a cut phase running (started for this check). Not seen on an iPhone |
+| Phases 6–8 | TODO — gated: media (DESIGN_DIRECTION §9) |
 | Media UI | GATED — phases 12–13 stable first |
 
 ## PREVIOUS WORK — daily-use overhaul (brief of 2026-11-17)
@@ -1358,6 +1359,30 @@ What is left, and **Phase 11 stays open until it is done**:
   verified against the live API (HTTP 200, search returns results).
 
 ## TEST RESULTS
+
+### CalDef 2.0 phase 5 — Progress and secondary screens, 2026-12-06 (Claude Code)
+
+On `caldef-2`, development database (fixture account), production build,
+Chrome at 360, 390 and 1280 px, light and dark:
+
+- Progress · Weight: 89.0 kg trend, "−0.23 kg per week over the last 28
+  days", chart with the dotted projection to "+7 days" (the last date and
+  "+7 days" overlapped at first; the last date now ends where the trend
+  does, and is left out on a series too short to hold both); last weigh-in
+  88.2 kg today; 7.0 kg to the 82.0 kg goal, from the trend.
+- Progress · Strength: five lifts with estimated 1RM, best set and
+  sparkline; frequency bars, this week purple.
+- Progress · Cut phase: "No cut phase running" → Start a 2-Month Cut on
+  /phase → Day 1 of 56, 56 days left, ends Sun 31 Jan, projected 87.1 kg
+  labelled as an estimate.
+- History opened from Progress · Strength → "‹ Back" returned to
+  `/weight?view=strength`. Settings, Recipes, Cut phase, Assistant, History,
+  Exercises: back link shown, no horizontal scroll at 360.
+- **Process note:** writing the sparkline, an existing unused
+  `components/sparkline.tsx` was overwritten without being read; it was
+  restored from git before anything was committed, and is the one used.
+
+`npm run test` 1147 passed (105 files); typecheck, lint and build pass.
 
 ### CalDef 2.0 phase 4 — Nutrition, 2026-12-06 (Claude Code)
 

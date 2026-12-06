@@ -9,13 +9,19 @@ foundation; implementation is incremental, on branch `caldef-2` with preview
 deployments, each phase reviewed before the next.** Phase 1 (tokens, palette,
 type), phase 2 (L1 top bar, tab bar with the capsule, More grid, Today) and
 phase 3 (live workout, Training home, library without media) are done
-there, and phase 4 (Nutrition: usuals first, edit sheet, pips). Deviations
+there, phase 4 (Nutrition: usuals first, edit sheet, pips) and phase 5
+(Progress in three views — Weight, Strength, Cut phase — and a back link on
+the secondary screens). Deviations
 in phase 3: steppers' buttons are 44 px wide (not 56) so "102.5" fits a
 360 px phone; the Training home has no "Latest record" card. In phase 4: a
 "usual" is a saved meal the user set for that meal (never inferred), and
 "Same as yesterday" is offered beside it; a past empty day still lists its
 meals (so their usuals stay one tap away); Remove asks once; the add tool's
-search, amount and review screens keep their current design. The V3 prototype is kept in the repository as
+search, amount and review screens keep their current design. In phase 5:
+the expenditure estimate stays under Weight and the training frequency under
+Strength (V3 shows neither); Settings, Recipes and Assistant keep their
+content and gain only the back link; the full Cut phase page keeps its
+layout. The V3 prototype is kept in the repository as
 `docs/design/2026-11-17-caldef2/v3-prototype.html` (open it in a browser; it
 reads and writes nothing).
 

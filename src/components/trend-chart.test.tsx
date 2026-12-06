@@ -94,4 +94,18 @@ describe("TrendChart", () => {
       screen.getByRole("img", { name: /Sat 1 Aug to Fri 28 Aug: smoothed trend .* kg, with 2 weigh-ins/ }),
     ).toBeInTheDocument();
   });
+
+  it("draws a labelled, dotted projection only when given a rate", () => {
+    const points = [point("2026-08-01", 100), point("2026-08-08", 99.5)];
+    const { container, rerender } = render(
+      <TrendChart points={points} unitLabel="kg" toDisplay={identity} />,
+    );
+    expect(container.querySelector("[data-projection]")).toBeNull();
+    rerender(
+      <TrendChart points={points} unitLabel="kg" toDisplay={identity} projection={{ kgPerWeek: -0.7, days: 7 }} />,
+    );
+    expect(container.querySelector("[data-projection]")?.getAttribute("stroke-dasharray")).toBeTruthy();
+    expect(screen.getByText("+7 days")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /about 98.8 kg in 7 days \(an estimate\)/ })).toBeInTheDocument();
+  });
 });

@@ -1,3 +1,4 @@
+import { BackLink } from "@/components/back-link";
 import { cn } from "@/lib/utils";
 
 /**
@@ -9,9 +10,15 @@ export function PageHeader({
   eyebrow,
   description,
   action,
+  back,
   className,
 }: {
   title: React.ReactNode;
+  /**
+   * A page reached from the More grid or another screen: "‹ Back" above
+   * the title, to where it was opened — or `fallback` when opened directly.
+   */
+  back?: { fallback: string; label?: string };
   /** A short label above the title, e.g. the date. */
   eyebrow?: React.ReactNode;
   description?: React.ReactNode;
@@ -19,8 +26,9 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <header className={cn("flex items-end justify-between gap-4 pt-5 lg:pt-10", className)}>
+    <header className={cn("flex items-end justify-between gap-4", back ? "pt-1 lg:pt-6" : "pt-5 lg:pt-10", className)}>
       <div className="min-w-0 space-y-1.5">
+        {back ? <BackLink fallback={back.fallback} label={back.label} /> : null}
         {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
         <h1 className="display text-4xl break-words lg:text-5xl">{title}</h1>
         {description ? (
